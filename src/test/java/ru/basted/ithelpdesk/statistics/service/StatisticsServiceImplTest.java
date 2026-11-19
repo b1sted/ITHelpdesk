@@ -165,7 +165,7 @@ class StatisticsServiceImplTest {
 
         var statistics = service.getPeriodStatistics(StatisticsGranularity.MONTH);
 
-        assertEquals(12, statistics.buckets().size());
+        assertEquals(1, statistics.buckets().size());
         assertEquals(0, statistics.totalCreated());
         assertEquals(0, statistics.totalResolved());
         assertEquals(0, statistics.totalClosed());

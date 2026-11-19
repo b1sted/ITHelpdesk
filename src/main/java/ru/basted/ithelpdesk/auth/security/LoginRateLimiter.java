@@ -13,19 +13,23 @@ import org.springframework.stereotype.Component;
 public class LoginRateLimiter {
     private final int maxAttempts;
     private final long windowSeconds;
+    private final int maxKeys;
 
     private final Map<String, AttemptWindow> attempts = new ConcurrentHashMap<>();
 
     public LoginRateLimiter(
             @Value("${app.rate-limit.max-attempts:5}") int maxAttempts,
-            @Value("${app.rate-limit.window-seconds:300}") long windowSeconds
+            @Value("${app.rate-limit.window-seconds:300}") long windowSeconds,
+            @Value("${app.rate-limit.max-keys:10000}") int maxKeys
     ) {
         this.maxAttempts = maxAttempts;
         this.windowSeconds = windowSeconds;
+        this.maxKeys = maxKeys;
     }
 
     public void check(String key) {
         long now = Instant.now().getEpochSecond();
+        evictIfNeeded(now);
 
         AttemptWindow window = attempts.compute(key, (ignored, existing) ->
                 existing == null || isExpired(existing, now)
@@ -55,6 +59,21 @@ public class LoginRateLimiter {
 
     int trackedKeys() {
         return attempts.size();
+    }
+
+    private void evictIfNeeded(long nowEpochSecond) {
+        if (attempts.size() < maxKeys) {
+            return;
+        }
+
+        cleanupExpired(nowEpochSecond);
+        while (attempts.size() >= maxKeys) {
+            String victim = attempts.keySet().stream().findFirst().orElse(null);
+            if (victim == null) {
+                return;
+            }
+            attempts.remove(victim);
+        }
     }
 
     private boolean isExpired(AttemptWindow window, long nowEpochSecond) {

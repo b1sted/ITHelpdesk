@@ -22,7 +22,7 @@ public class UserSecurity {
         }
 
         String email = authentication.getName();
-        return userRepository.findByEmail(email)
+        return userRepository.findByEmailIgnoreCase(email)
                 .map(user -> user.getId().equals(id))
                 .orElse(false);
     }

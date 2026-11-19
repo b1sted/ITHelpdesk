@@ -24,7 +24,7 @@ public class CurrentUser {
             throw new AccessDeniedException("Требуется аутентификация");
         }
 
-        return userRepository.findByEmail(authentication.getName())
+        return userRepository.findByEmailIgnoreCase(authentication.getName())
                 .orElseThrow(() -> new AccessDeniedException(
                         "Не найден пользователь с электронной почтой " + authentication.getName()
                 ));
