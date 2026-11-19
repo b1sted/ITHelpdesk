@@ -83,12 +83,10 @@ public class StatisticsServiceImpl implements StatisticsService {
     ) {
         YearMonth currentMonth = YearMonth.from(now);
         YearMonth firstMonth = firstCreatedAt == null
-                ? YearMonth.of(now.getYear(), 1)
+                ? currentMonth
                 : YearMonth.from(firstCreatedAt);
         YearMonth startMonth = firstMonth.isAfter(currentMonth) ? currentMonth : firstMonth;
-        YearMonth endMonth = firstCreatedAt == null
-                ? YearMonth.of(now.getYear(), 12)
-                : currentMonth;
+        YearMonth endMonth = currentMonth;
         boolean multiYear = startMonth.getYear() != endMonth.getYear();
         Locale russian = Locale.forLanguageTag("ru");
         int bucketCount = (int) ChronoUnit.MONTHS.between(startMonth, endMonth) + 1;
