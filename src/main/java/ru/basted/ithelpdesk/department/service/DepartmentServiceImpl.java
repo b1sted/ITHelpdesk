@@ -42,28 +42,31 @@ public class DepartmentServiceImpl implements DepartmentService {
     @Override
     @Transactional
     public DepartmentResponse createDepartment(DepartmentCreateRequest createRequest) {
-        if (repository.existsByName(createRequest.name())) {
+        String name = createRequest.name().trim();
+        if (repository.existsByName(name)) {
             throw new ConflictException(
-                    "Департамент с именем %s уже существует в базе данных"
-                            .formatted(createRequest.name())
+                    "Департамент с именем %s уже существует в базе данных".formatted(name)
             );
         }
 
-        return mapper.toResponseDto(repository.save(mapper.toEntity(createRequest)));
+        Department department = mapper.toEntity(createRequest);
+        department.setName(name);
+        return mapper.toResponseDto(repository.save(department));
     }
 
     @Override
     @Transactional
     public DepartmentResponse updateName(Long id, String name) {
         Department department = findDepartment(id);
+        String normalized = name.trim();
 
-        if (repository.existsByNameAndIdNot(name, id)) {
+        if (repository.existsByNameAndIdNot(normalized, id)) {
             throw new ConflictException(
-                    "Департамент с именем %s уже существует в базе данных".formatted(name)
+                    "Департамент с именем %s уже существует в базе данных".formatted(normalized)
             );
         }
 
-        department.setName(name);
+        department.setName(normalized);
         return mapper.toResponseDto(department);
     }
 
