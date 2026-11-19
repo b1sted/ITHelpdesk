@@ -34,7 +34,7 @@ public class JwtService {
      * Значение из application.properties по умолчанию. Оно безопасно только для локальной
      * разработки: в профиле prod приложение отказывается стартовать с этим секретом.
      */
-    static final String DEVELOPMENT_SECRET =
+    private static final String DEVELOPMENT_SECRET =
             "0e25a05e5630c17c1c2f0e25a05e5630c17c1c2f0e25a05e5630c17c1c2f0e25a05e5630";
 
     private final JwtEncoder encoder;

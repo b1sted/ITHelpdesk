@@ -1,7 +1,5 @@
 package ru.basted.ithelpdesk.ticket.service;
 
-import java.util.List;
-
 import ru.basted.ithelpdesk.core.dto.PageResponse;
 import ru.basted.ithelpdesk.ticket.dto.TicketCreateRequest;
 import ru.basted.ithelpdesk.ticket.dto.TicketDeadlineExtensionRequest;

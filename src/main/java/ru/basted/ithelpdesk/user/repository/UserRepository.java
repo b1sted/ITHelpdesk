@@ -29,12 +29,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Page<User> findAll(Pageable pageable);
 
     @EntityGraph(attributePaths = "department")
-    List<User> findAllByOrderByIdAsc();
-
-    @EntityGraph(attributePaths = "department")
-    List<User> findAllByRoleOrderByFullNameAsc(UserRole role);
-
-    @EntityGraph(attributePaths = "department")
     List<User> findAllByRoleAndEnabledTrueOrderByFullNameAsc(UserRole role);
 
     @Override

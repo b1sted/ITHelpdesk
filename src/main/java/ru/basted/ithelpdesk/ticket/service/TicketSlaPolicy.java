@@ -50,7 +50,7 @@ public final class TicketSlaPolicy {
         return (int) Math.max(1, elapsedHours - ticket.getExtensionHours());
     }
 
-    public static long ceilHours(LocalDateTime from, LocalDateTime to) {
+    private static long ceilHours(LocalDateTime from, LocalDateTime to) {
         long seconds = Duration.between(from, to).getSeconds();
         return seconds <= 0 ? 0 : (seconds + 3599) / 3600;
     }
