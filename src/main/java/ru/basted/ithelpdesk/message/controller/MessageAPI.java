@@ -46,7 +46,7 @@ public interface MessageAPI {
     String ERROR_404_GENERIC_JSON = "{\"message\":\"Ресурс не найден\"}";
     String ERROR_404_TICKET_JSON = "{\"message\":\"Не найдена заявка с ID 99\"}";
     String ERROR_400_JSON = "{\"message\":\"Текст сообщения не может быть пустым\"}";
-    String ERROR_409_JSON = "{\"message\":\"Нельзя добавлять сообщения к закрытой заявке\"}";
+    String ERROR_409_JSON = "{\"message\":\"Нельзя добавлять сообщения к закрытой или решённой заявке\"}";
     String ERROR_409_AGENT_JSON =
             "{\"message\":\"Специалист может писать сообщения только в заявке, взятой им в работу\"}";
     String ERROR_409_EMPLOYEE_JSON =

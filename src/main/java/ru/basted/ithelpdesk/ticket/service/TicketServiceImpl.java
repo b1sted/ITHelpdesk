@@ -23,15 +23,18 @@ import ru.basted.ithelpdesk.ticket.dto.TicketClosureResponse;
 import ru.basted.ithelpdesk.ticket.dto.TicketCreateRequest;
 import ru.basted.ithelpdesk.ticket.dto.TicketDeadlineExtensionRequest;
 import ru.basted.ithelpdesk.ticket.dto.TicketDeadlineExtensionResponse;
+import ru.basted.ithelpdesk.ticket.dto.TicketReopeningResponse;
 import ru.basted.ithelpdesk.ticket.dto.TicketResponse;
 import ru.basted.ithelpdesk.ticket.dto.TicketStatusChangeRequest;
 import ru.basted.ithelpdesk.ticket.entity.Ticket;
 import ru.basted.ithelpdesk.ticket.entity.TicketClosure;
 import ru.basted.ithelpdesk.ticket.entity.TicketDeadlineExtension;
+import ru.basted.ithelpdesk.ticket.entity.TicketReopening;
 import ru.basted.ithelpdesk.ticket.entity.TicketStatus;
 import ru.basted.ithelpdesk.ticket.mapper.TicketMapper;
 import ru.basted.ithelpdesk.ticket.repository.TicketClosureRepository;
 import ru.basted.ithelpdesk.ticket.repository.TicketDeadlineExtensionRepository;
+import ru.basted.ithelpdesk.ticket.repository.TicketReopeningRepository;
 import ru.basted.ithelpdesk.ticket.repository.TicketRepository;
 import ru.basted.ithelpdesk.ticketrequest.entity.TicketRequestStatus;
 import ru.basted.ithelpdesk.ticketrequest.entity.TicketRequestType;
@@ -53,6 +56,7 @@ public class TicketServiceImpl implements TicketService {
     private final TicketRepository repository;
     private final TicketDeadlineExtensionRepository extensionRepository;
     private final TicketClosureRepository closureRepository;
+    private final TicketReopeningRepository reopeningRepository;
     private final TicketRequestRepository ticketRequestRepository;
     private final TicketMapper mapper;
     private final CategoryRepository categoryRepository;
@@ -65,6 +69,7 @@ public class TicketServiceImpl implements TicketService {
             TicketRepository repository,
             TicketDeadlineExtensionRepository extensionRepository,
             TicketClosureRepository closureRepository,
+            TicketReopeningRepository reopeningRepository,
             TicketRequestRepository ticketRequestRepository,
             TicketMapper mapper,
             CategoryRepository categoryRepository,
@@ -76,6 +81,7 @@ public class TicketServiceImpl implements TicketService {
         this.repository = repository;
         this.extensionRepository = extensionRepository;
         this.closureRepository = closureRepository;
+        this.reopeningRepository = reopeningRepository;
         this.ticketRequestRepository = ticketRequestRepository;
         this.mapper = mapper;
         this.categoryRepository = categoryRepository;
@@ -206,7 +212,8 @@ public class TicketServiceImpl implements TicketService {
 
     private void prolongDeadlineAfterRelease(Ticket ticket, User agent) {
         LocalDateTime now = LocalDateTime.now();
-        if (!TicketSlaPolicy.isOverdueWithLimit(ticket, overdueHours, now)
+        long limitHours = TicketSlaPolicy.limitHours(agent, overdueHours);
+        if (!TicketSlaPolicy.isOverdueWithLimit(ticket, limitHours, now)
                 || !ticketRequestRepository.existsByTicketIdAndTypeAndStatus(
                         ticket.getId(), TicketRequestType.RELEASE, TicketRequestStatus.APPROVED)) {
             return;
@@ -318,9 +325,18 @@ public class TicketServiceImpl implements TicketService {
         checkRule(StringUtils.hasText(reason),
                 "Для возврата заявки на доработку требуется причина");
 
+        LocalDateTime now = LocalDateTime.now();
         ticket.setStatus(TicketStatus.IN_PROGRESS);
         ticket.setResolvedAt(null);
         ticket.setClosedAt(null);
+
+        TicketReopening reopening = new TicketReopening();
+        reopening.setReason(reason.trim());
+        reopening.setCreatedAt(now);
+        reopening.setTicket(ticket);
+        reopening.setReopenedBy(user);
+        reopeningRepository.save(reopening);
+
         return ticket;
     }
 
@@ -410,6 +426,12 @@ public class TicketServiceImpl implements TicketService {
                         .map(this::toClosureResponse)
                         .orElse(null)
                 : null;
+        List<TicketReopeningResponse> reopenings = withMessages
+                ? reopeningRepository.findAllByTicketIdOrderByCreatedAtAsc(ticket.getId())
+                        .stream()
+                        .map(this::toReopeningResponse)
+                        .toList()
+                : List.of();
 
         LocalDateTime dueAt = TicketSlaPolicy.dueAt(ticket, overdueHours);
         boolean overdue = TicketSlaPolicy.isOverdue(ticket, overdueHours, LocalDateTime.now());
@@ -429,8 +451,18 @@ public class TicketServiceImpl implements TicketService {
                 ticket.getClosedAt(),
                 ticket.getExtensionHours(),
                 deadlineExtensions,
+                reopenings,
                 messages,
                 closure
+        );
+    }
+
+    private TicketReopeningResponse toReopeningResponse(TicketReopening reopening) {
+        return new TicketReopeningResponse(
+                reopening.getId(),
+                reopening.getReason(),
+                reopening.getCreatedAt(),
+                toSummary(reopening.getReopenedBy())
         );
     }
 

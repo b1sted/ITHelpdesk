@@ -53,6 +53,9 @@ public record TicketResponse(
     @Schema(description = "История продления крайнего срока")
     List<TicketDeadlineExtensionResponse> deadlineExtensions,
 
+    @Schema(description = "История возвратов заявки на доработку")
+    List<TicketReopeningResponse> reopenings,
+
     @Schema(description = "Сообщения по заявке, перечисленные в хронологическом порядке")
     List<MessageResponse> messages,
 

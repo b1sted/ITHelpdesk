@@ -1,6 +1,7 @@
 package ru.basted.ithelpdesk.ticket.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,10 +38,12 @@ import ru.basted.ithelpdesk.ticket.dto.TicketStatusChangeRequest;
 import ru.basted.ithelpdesk.ticket.entity.Ticket;
 import ru.basted.ithelpdesk.ticket.entity.TicketClosure;
 import ru.basted.ithelpdesk.ticket.entity.TicketDeadlineExtension;
+import ru.basted.ithelpdesk.ticket.entity.TicketReopening;
 import ru.basted.ithelpdesk.ticket.entity.TicketStatus;
 import ru.basted.ithelpdesk.ticket.mapper.TicketMapper;
 import ru.basted.ithelpdesk.ticket.repository.TicketClosureRepository;
 import ru.basted.ithelpdesk.ticket.repository.TicketDeadlineExtensionRepository;
+import ru.basted.ithelpdesk.ticket.repository.TicketReopeningRepository;
 import ru.basted.ithelpdesk.ticket.repository.TicketRepository;
 import ru.basted.ithelpdesk.ticket.service.AgentCapacityPolicy;
 import ru.basted.ithelpdesk.ticketrequest.entity.TicketRequestStatus;
@@ -58,6 +61,8 @@ class TicketServiceImplTest {
     private TicketDeadlineExtensionRepository extensionRepository;
     @Mock
     private TicketClosureRepository closureRepository;
+    @Mock
+    private TicketReopeningRepository reopeningRepository;
     @Mock
     private TicketRequestRepository ticketRequestRepository;
     @Mock
@@ -78,8 +83,8 @@ class TicketServiceImplTest {
         lenient().when(userRepository.lockById(any()))
                 .thenAnswer(invocation -> Optional.of(invocation.getArgument(0)));
         service = new TicketServiceImpl(
-                repository, extensionRepository, closureRepository, ticketRequestRepository,
-                mapper, categoryRepository, messageService, currentUser,
+                repository, extensionRepository, closureRepository, reopeningRepository,
+                ticketRequestRepository, mapper, categoryRepository, messageService, currentUser,
                 new AgentCapacityPolicy(repository, userRepository), 24
         );
     }
@@ -97,6 +102,10 @@ class TicketServiceImplTest {
 
         assertEquals(TicketStatus.IN_PROGRESS, response.status());
         assertEquals(TicketStatus.IN_PROGRESS, ticket.getStatus());
+        ArgumentCaptor<TicketReopening> captor = ArgumentCaptor.forClass(TicketReopening.class);
+        verify(reopeningRepository).save(captor.capture());
+        assertEquals("Проблема повторяется", captor.getValue().getReason());
+        assertEquals(1L, captor.getValue().getReopenedBy().getId());
     }
 
     @Test
@@ -316,6 +325,26 @@ class TicketServiceImplTest {
                 extension.getReason()
         );
         assertEquals(2L, extension.getCreatedBy().getId());
+    }
+
+    @Test
+    void claimingReleasedTicketProlongsDeadlineUsingClaimingAgentLimit() {
+        User agent = user(2L, UserRole.AGENT);
+        agent.setTimeLimitHours(8);
+        Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), agent);
+        ticket.setCreatedAt(LocalDateTime.now().minusHours(10));
+        when(repository.claimIfCapacityAvailable(1L, 2L, 10)).thenReturn(1);
+        when(repository.findById(1L)).thenReturn(Optional.of(ticket));
+        when(currentUser.get()).thenReturn(agent);
+        when(ticketRequestRepository.existsByTicketIdAndTypeAndStatus(
+                1L, TicketRequestType.RELEASE, TicketRequestStatus.APPROVED
+        )).thenReturn(true);
+
+        var response = service.assignTicket(1L);
+
+        assertFalse(response.overdue());
+        assertTrue(ticket.getExtensionHours() >= 10);
+        verify(extensionRepository).save(any(TicketDeadlineExtension.class));
     }
 
     @Test

@@ -15,4 +15,6 @@ public interface TicketRequestService {
     List<TicketRequestResponse> getRequests(TicketRequestStatus status);
 
     TicketRequestResponse decide(Long requestId, TicketRequestDecisionRequest decision);
+
+    TicketRequestResponse cancel(Long requestId);
 }

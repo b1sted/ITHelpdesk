@@ -107,6 +107,18 @@ class MessageServiceImplTest {
         assertEquals("Уточняю детали", response.text());
     }
 
+    @Test
+    void authorCannotPostToResolvedTicket() {
+        User author = user(1L, UserRole.EMPLOYEE);
+        Ticket ticket = ticket(TicketStatus.RESOLVED, author, user(2L, UserRole.AGENT));
+        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
+
+        assertThrows(
+                ConflictException.class,
+                () -> service.addMessage(1L, new MessageCreateRequest("Ещё вопрос"))
+        );
+    }
+
     private Ticket ticket(TicketStatus status, User creator, User assignee) {
         Ticket ticket = new Ticket();
         setId(ticket, 1L);

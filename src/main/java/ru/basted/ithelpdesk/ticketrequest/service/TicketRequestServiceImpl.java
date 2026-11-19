@@ -158,6 +158,32 @@ public class TicketRequestServiceImpl implements TicketRequestService {
         return toResponse(request);
     }
 
+    @Override
+    @Transactional
+    public TicketRequestResponse cancel(Long requestId) {
+        TicketRequest request = repository.findById(requestId)
+                .orElseThrow(() -> new NotFoundException(
+                        "Не найден запрос с ID %d".formatted(requestId)
+                ));
+
+        if (request.getStatus() != TicketRequestStatus.PENDING) {
+            throw new ConflictException("Запрос уже рассмотрен руководителем");
+        }
+
+        User agent = currentUser.get();
+        if (agent.getRole() != UserRole.AGENT
+                || !agent.getId().equals(request.getRequester().getId())) {
+            throw new ConflictException(
+                    "Отменить запрос может только специалист, который его создал"
+            );
+        }
+
+        request.setStatus(TicketRequestStatus.CANCELLED);
+        request.setDecidedAt(LocalDateTime.now());
+
+        return toResponse(request);
+    }
+
     private void applyApprovedRequest(TicketRequest request, TicketRequestDecisionRequest decision) {
         Ticket ticket = request.getTicket();
 
