@@ -106,7 +106,7 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
 
 1. **`departments`**
    * `id`: `BIGINT` (Primary Key, Identity)
-   * `name`: `VARCHAR(100)` (Not Null, Unique)
+   * `name`: `VARCHAR(255)` (Not Null, Unique; values are trimmed)
 
 2. **`users`**
    * `id`: `BIGINT` (Primary Key, Identity)
@@ -122,7 +122,7 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
 
 3. **`categories`**
    * `id`: `BIGINT` (Primary Key, Identity)
-   * `name`: `VARCHAR(100)` (Not Null)
+   * `name`: `VARCHAR(255)` (Not Null, unique case-insensitive index on `lower(name)`; values are trimmed)
 
 4. **`tickets`**
    * `id`: `BIGINT` (Primary Key, Identity)
@@ -162,7 +162,7 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
 
 7. **`ticket_deadline_extensions`**
    * `id`: `BIGINT` (Primary Key, Identity)
-   * `hours`: `INTEGER` (Not Null, 1–720 per action)
+   * `hours`: `INTEGER` (Not Null, positive; manual actions add 1–720 hours in total, while automatic prolongation after release may exceed the manual cap)
    * `reason`: `TEXT` (Not Null, mandatory justification)
    * `created_at`: `TIMESTAMP` (Not Null)
    * `ticket_id`: `BIGINT` (Foreign Key -> `tickets.id`, Not Null)
@@ -178,7 +178,10 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
 
 9. **`support_settings`**
    * `id`: `BIGINT` (Primary Key, Identity)
-   * `auto_close_resolved_hours`: `INTEGER` (Not Null, default 0; 0 disables auto-closing)
+   * `auto_close_resolved_hours`: `INTEGER` (Not Null, default 0; 0 disables auto-closing, negative values are rejected by a CHECK constraint)
+   * The table is a singleton: a unique index on a constant expression allows at most one row.
+
+**Database-level integrity:** besides the entity constraints, Flyway adds CHECK constraints for positive agent limits, non-negative `tickets.extension_hours`, positive deadline extensions and a non-negative auto-close window. A partial unique index `ux_ticket_requests_one_pending` guarantees at most one `PENDING` request per ticket, `ux_categories_name_lower` makes category names unique case-insensitively, and `ux_support_settings_singleton` keeps the support settings table to one row.
 
 ---
 
@@ -235,7 +238,7 @@ ru.basted.ithelpdesk.<feature>/
 * **Login rate limit:** Failed login attempts per email are limited (`app.rate-limit.max-attempts`, default 5 per 5 minutes) and respond `429 Too Many Requests`; expired windows are removed every `app.rate-limit.cleanup-ms` (env `RATE_LIMIT_CLEANUP_MS`, default 1 minute).
 * **CORS:** The frontend origin(s) are configured via `app.cors.allowed-origins` (default `http://localhost:5173`).
 * **Manager authority:** `ROLE_MANAGER` (displayed as **Руководитель**) and `ROLE_ADMIN` can read agent statistics, list and decide ticket requests, list support agents, change an agent's `ticket_limit` and `time_limit_hours`, extend ticket deadlines and manage support settings. Managers cannot claim tickets, change ticket statuses, or post messages.
-* **Agent capacity:** `AgentCapacityPolicy` enforces the per-agent active-ticket limit on claim and on approved reassignment. Counted statuses are `IN_PROGRESS`, `WAITING_USER`, `ANSWERED`.
+* **Agent capacity:** `AgentCapacityPolicy` enforces the per-agent active-ticket limit on claim and on approved reassignment. Counted statuses are `IN_PROGRESS`, `WAITING_USER`, `ANSWERED`. Before counting, the service locks the agent row (`SELECT ... FOR UPDATE`), so two concurrent assignments to the same agent cannot both pass the limit check.
 * **Agent closure:** the assignee `AGENT` can close an active ticket (`IN_PROGRESS`, `WAITING_USER`, `ANSWERED`) that cannot be fulfilled by sending `PATCH /tickets/{id}/status` with `status = CLOSED` and a mandatory `reason`. The service stores an immutable `ticket_closures` row, sets `closed_at` and leaves `resolved_at` empty. The author's `RESOLVED -> CLOSED` flow does not create a closure row.
 * **SLA:** each agent has a persisted non-null `time_limit_hours` limit; `app.ticket.overdue-hours` (env `TICKET_OVERDUE_HOURS`) is the fallback for unassigned tickets only. `WAITING_USER` tickets are excluded from overdue detection.
 * **Deadline extension:** the assigned agent, a manager or an administrator can extend an active ticket by 1–720 hours in total with a mandatory reason. Every action is stored in `ticket_deadline_extensions` and increments `tickets.extension_hours`.
@@ -336,7 +339,7 @@ An agent can always read the thread but may post only when the ticket is assigne
 | `GET` | `/requests` | List all requests, optionally filtered by `status` (`PENDING`, `APPROVED`, `REJECTED`); without a filter returns the full history | `MANAGER`, `ADMIN` | `200 OK` |
 | `PATCH`| `/requests/{id}/decision` | Approve or reject a request, optionally with a comment (BP-11) | `MANAGER`, `ADMIN` | `200 OK`, `400 Bad Request`, `409 Conflict` |
 
-Only one `PENDING` request per ticket is allowed. An approved `RELEASE` returns the ticket to `NEW` with no assignee; an approved `REASSIGN` transfers it to the chosen agent and re-checks that agent's capacity.
+Only one `PENDING` request per ticket is allowed; this is enforced both by the service and by the partial unique index `ux_ticket_requests_one_pending`. An approved `RELEASE` returns the ticket to `NEW` with no assignee; an approved `REASSIGN` transfers it to the chosen agent and re-checks that agent's capacity.
 
 ### 7.9. Support Settings (Manager & Admin)
 | HTTP Method | Endpoint | Description | Permitted Roles | Expected Status |

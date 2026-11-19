@@ -42,28 +42,31 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     @Transactional
     public CategoryResponse createCategory(CategoryCreateRequest createRequest) {
-        if (repository.existsByName(createRequest.name())) {
+        String name = createRequest.name().trim();
+        if (repository.existsByName(name)) {
             throw new ConflictException(
-                    "Категория с именем %s уже существует в базе данных"
-                            .formatted(createRequest.name())
+                    "Категория с именем %s уже существует в базе данных".formatted(name)
             );
         }
 
-        return mapper.toResponseDto(repository.save(mapper.toEntity(createRequest)));
+        Category category = mapper.toEntity(createRequest);
+        category.setName(name);
+        return mapper.toResponseDto(repository.save(category));
     }
 
     @Override
     @Transactional
     public CategoryResponse updateName(Long id, String name) {
         Category category = findCategory(id);
+        String normalized = name.trim();
 
-        if (repository.existsByNameAndIdNot(name, id)) {
+        if (repository.existsByNameAndIdNot(normalized, id)) {
             throw new ConflictException(
-                    "Категория с именем %s уже существует в базе данных".formatted(name)
+                    "Категория с именем %s уже существует в базе данных".formatted(normalized)
             );
         }
 
-        category.setName(name);
+        category.setName(normalized);
         return mapper.toResponseDto(category);
     }
 
