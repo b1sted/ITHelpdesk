@@ -38,10 +38,6 @@ export async function updateUser(id: number, data: UserUpdateRequest): Promise<U
   return response.data;
 }
 
-export async function deleteUser(id: number): Promise<void> {
-  await client.delete(`/users/${id}`);
-}
-
 export async function getDepartments(): Promise<DepartmentResponse[]> {
   const response = await client.get<DepartmentResponse[]>('/departments');
   return response.data;
