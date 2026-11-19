@@ -11,5 +11,7 @@ public interface UserMapper {
     @Mapping(target = "department", ignore = true)
     @Mapping(target = "ticketLimit", ignore = true)
     @Mapping(target = "timeLimitHours", ignore = true)
+    @Mapping(target = "enabled", ignore = true)
+    @Mapping(target = "tokenVersion", ignore = true)
     User toEntity(UserCreateRequest dto);
 }

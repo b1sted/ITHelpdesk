@@ -8,8 +8,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import ru.basted.ithelpdesk.user.dto.UserCreateRequest;
-import ru.basted.ithelpdesk.user.dto.UserResponse;
 import ru.basted.ithelpdesk.user.dto.UserLimitsRequest;
+import ru.basted.ithelpdesk.user.dto.UserPasswordChangeRequest;
+import ru.basted.ithelpdesk.user.dto.UserResponse;
 import ru.basted.ithelpdesk.user.dto.UserUpdateRequest;
 import ru.basted.ithelpdesk.user.service.UserService;
 
@@ -58,6 +59,13 @@ public class UserController implements UserAPI {
     @Override
     public ResponseEntity<Void> deleteUser(Long id) {
         service.deleteUser(id);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<Void> changePassword(UserPasswordChangeRequest request) {
+        service.changePassword(request);
 
         return ResponseEntity.noContent().build();
     }

@@ -116,6 +116,8 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
    * `role`: `VARCHAR(20)` (Not Null, Enum: `EMPLOYEE`, `AGENT`, `MANAGER`, `ADMIN`)
    * `ticket_limit`: `INTEGER` (Not Null, Default 10, meaningful for `AGENT`; maximum active tickets)
    * `time_limit_hours`: `INTEGER` (Not Null, Default 24, meaningful for `AGENT`; maximum hours to resolve an assigned ticket)
+   * `enabled`: `BOOLEAN` (Not Null, Default true; false blocks login and API access while preserving history)
+   * `token_version`: `INTEGER` (Not Null, Default 0; incremented on password or email change and checked against the JWT `tv` claim)
    * `department_id`: `BIGINT` (Foreign Key -> `departments.id`, Not Null)
 
 3. **`categories`**
@@ -225,8 +227,10 @@ ru.basted.ithelpdesk.<feature>/
 * Passwords must be encoded using `BCryptPasswordEncoder`.
 * Protect endpoints using declarative method security: `@PreAuthorize("hasRole('ADMIN')")`.
 * Ensure ownership checks: Only the creator of a ticket can confirm closing or reopening it, while only the assignee specialist can close it as unfulfillable (BP-14).
+* **Account lifecycle:** accounts are deactivated, never physically deleted. `DELETE /users/{id}` sets `enabled = false`; login and the JWT filter reject disabled accounts, while tickets and messages keep their historical authors. An administrator cannot block or demote themselves, the last enabled administrator, or an `AGENT` with active tickets.
 * **JWT filter registration:** `JwtAuthenticationFilter` is a `@Component`; its automatic servlet-container registration is disabled with a disabled `FilterRegistrationBean`, while the filter stays in the Spring Security chain.
-* **JWT:** Tokens are signed with HS256 using a secret of at least 32 bytes (from `app.jwt.secret`, overridable via `JWT_SECRET`). Tokens carry `sub` (email), `uid` and `role` claims with a 24-hour expiry; every request re-validates that the user still exists and derives granted authorities from the current database role (so role changes apply immediately), plus validates the token issuer.
+* **JWT:** Tokens are signed with HS256 using a secret of at least 32 bytes (from `app.jwt.secret`, overridable via `JWT_SECRET`). Tokens carry `sub` (email), `uid`, `role` and `tv` (token version) claims with a 24-hour expiry; every request re-validates that the user still exists and is enabled, compares the token version and derives granted authorities from the current database role (so role changes apply immediately), plus validates the token issuer.
+* **Password change:** `PUT /users/me/password` verifies the current password, stores a new BCrypt hash and increments `users.token_version`, so all previously issued tokens stop working and the user must sign in again.
 * **Email:** addresses are stored normalized (trim + lower-case) on create and update; a unique index on `lower(email)` enforces case-insensitive uniqueness and login remains case-insensitive.
 * **Login rate limit:** Failed login attempts per email are limited (`app.rate-limit.max-attempts`, default 5 per 5 minutes) and respond `429 Too Many Requests`; expired windows are removed every `app.rate-limit.cleanup-ms` (env `RATE_LIMIT_CLEANUP_MS`, default 1 minute).
 * **CORS:** The frontend origin(s) are configured via `app.cors.allowed-origins` (default `http://localhost:5173`).
@@ -313,9 +317,10 @@ An agent can always read the thread but may post only when the ticket is assigne
 | `GET` | `/users/agents` | List support specialists (for reassignment) | `AGENT`, `MANAGER`, `ADMIN` | `200 OK` |
 | `GET` | `/users/{id}` | Get user profile by ID | `ADMIN`, Self | `200 OK`, `404 Not Found` |
 | `POST` | `/users` | Provision a new user account | `ADMIN` | `201 Created`, `409 Conflict` |
-| `PATCH`| `/users/{id}` | Partially update user profile / department / role | `ADMIN` | `200 OK`, `404 Not Found` |
+| `PATCH`| `/users/{id}` | Partially update user profile / department / role / enabled flag | `ADMIN` | `200 OK`, `404 Not Found`, `409 Conflict` |
 | `PATCH`| `/users/{id}/limits` | Set the active-ticket and resolution-time limits of an `AGENT` | `MANAGER`, `ADMIN` | `200 OK`, `409 Conflict` |
-| `DELETE`| `/users/{id}` | Deactivate or remove user | `ADMIN` | `204 No Content`, `404 Not Found` |
+| `PUT`  | `/users/me/password` | Change the password of the authenticated user (invalidates all issued tokens) | Authenticated | `204 No Content`, `400 Bad Request` |
+| `DELETE`| `/users/{id}` | Deactivate (block) a user account; history is preserved | `ADMIN` | `204 No Content`, `404 Not Found`, `409 Conflict` |
 
 ### 7.7. Support Statistics (Manager & Admin)
 | HTTP Method | Endpoint | Description | Permitted Roles | Expected Status |
@@ -463,8 +468,9 @@ export interface TicketResponse {
 
 ## 9. Build & Verification Commands
 * **Start local PostgreSQL:** `docker compose up -d`
-* **Run backend application:** `./gradlew bootRun` (serves REST API and Swagger UI at `http://localhost:8080/swagger-ui.html`)
-* **Database schema & reference data:** Flyway owns the schema (`src/main/resources/db/migration`, baseline `V1`), including the `IT Service Desk` department, default incident categories, the singleton `support_settings` row, constraints, indexes and NOT NULL defaults. `spring.jpa.hibernate.ddl-auto=validate`. On startup `core.config.DBInitializer` only idempotently creates the admin account `admin@company.ru` / `Admin2024!` (password overridable via `ADMIN_PASSWORD`, full name via `ADMIN_FULL_NAME`). No backfills or data repair run in the application.
+* **Run backend application:** `./gradlew bootRun` (serves REST API and Swagger UI at `http://localhost:8080/swagger-ui.html`). Локальный запуск использует секреты по умолчанию; в профиле `prod` приложение отказывается стартовать с `JWT_SECRET` или `ADMIN_PASSWORD` для разработки. Тестовый образ backend собирается с `SPRING_PROFILES_ACTIVE=prod`.
+* **Database schema & reference data:** Flyway owns the schema (`src/main/resources/db/migration`, baseline `V1`), including the `IT Service Desk` department, default incident categories, the singleton `support_settings` row, constraints, indexes and NOT NULL defaults. `spring.jpa.hibernate.ddl-auto=validate`. On startup `core.config.DBInitializer` only idempotently creates the admin account `admin@company.ru` / `Admin2024!` (email, password and full name overridable via `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_FULL_NAME`; seeding can be disabled with `SEED_ENABLED=false`). No backfills or data repair run in the application.
+* **Secrets:** `SECRETS_STRICT=true` (enabled by the `prod` profile) forbids the development JWT secret and the development admin password. Set `JWT_SECRET` (at least 32 bytes) and `ADMIN_PASSWORD` in every non-development environment.
 * **Overdue threshold:** `TICKET_OVERDUE_HOURS` (default `24`, property `app.ticket.overdue-hours`) is the fallback when an assigned agent has no personal time limit; managers can set per-agent limits in the statistics screen.
 * **Auto-close scheduler:** `TICKET_AUTO_CLOSE_CHECK_MS` (default `3600000`, property `app.ticket.auto-close-check-ms`) controls how often `SYSTEM_DAEMON` checks for `RESOLVED` tickets to close.
 * **Run test suite:** `./gradlew test`

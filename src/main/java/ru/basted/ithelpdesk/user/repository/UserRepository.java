@@ -16,11 +16,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmailIgnoreCase(String email);
 
+    long countByRoleAndEnabledTrue(UserRole role);
+
     @EntityGraph(attributePaths = "department")
     List<User> findAllByOrderByIdAsc();
 
     @EntityGraph(attributePaths = "department")
     List<User> findAllByRoleOrderByFullNameAsc(UserRole role);
+
+    @EntityGraph(attributePaths = "department")
+    List<User> findAllByRoleAndEnabledTrueOrderByFullNameAsc(UserRole role);
 
     @Override
     @EntityGraph(attributePaths = "department")

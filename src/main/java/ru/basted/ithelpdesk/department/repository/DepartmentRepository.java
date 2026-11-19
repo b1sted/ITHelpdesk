@@ -10,6 +10,8 @@ import ru.basted.ithelpdesk.department.entity.Department;
 public interface DepartmentRepository extends JpaRepository<Department, Long> {
     List<Department> findAllByOrderByIdAsc();
 
+    Optional<Department> findFirstByOrderByIdAsc();
+
     boolean existsByName(String name);
 
     boolean existsByNameAndIdNot(String name, Long id);

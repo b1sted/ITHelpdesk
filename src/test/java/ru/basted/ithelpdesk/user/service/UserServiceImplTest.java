@@ -1,8 +1,11 @@
 package ru.basted.ithelpdesk.user.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
@@ -15,12 +18,17 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import ru.basted.ithelpdesk.core.exception.BadRequestException;
 import ru.basted.ithelpdesk.core.exception.ConflictException;
 import ru.basted.ithelpdesk.core.model.BaseEntity;
+import ru.basted.ithelpdesk.core.security.CurrentUser;
 import ru.basted.ithelpdesk.department.entity.Department;
 import ru.basted.ithelpdesk.department.repository.DepartmentRepository;
+import ru.basted.ithelpdesk.ticket.repository.TicketRepository;
+import ru.basted.ithelpdesk.ticket.service.AgentCapacityPolicy;
 import ru.basted.ithelpdesk.user.dto.UserCreateRequest;
 import ru.basted.ithelpdesk.user.dto.UserLimitsRequest;
+import ru.basted.ithelpdesk.user.dto.UserPasswordChangeRequest;
 import ru.basted.ithelpdesk.user.dto.UserUpdateRequest;
 import ru.basted.ithelpdesk.user.entity.User;
 import ru.basted.ithelpdesk.user.entity.UserRole;
@@ -36,22 +44,30 @@ class UserServiceImplTest {
     @Mock
     private DepartmentRepository departmentRepository;
     @Mock
+    private TicketRepository ticketRepository;
+    @Mock
     private PasswordEncoder passwordEncoder;
+    @Mock
+    private CurrentUser currentUser;
 
     private UserServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new UserServiceImpl(repository, mapper, departmentRepository, passwordEncoder);
+        service = new UserServiceImpl(
+                repository, mapper, departmentRepository, ticketRepository,
+                passwordEncoder, currentUser
+        );
     }
 
     @Test
     void partialUpdateChangesOnlyProvidedFields() {
         User user = user();
         when(repository.findById(1L)).thenReturn(Optional.of(user));
+        when(currentUser.get()).thenReturn(administrator(99L));
 
         var response = service.updateUser(
-                1L, new UserUpdateRequest(null, null, UserRole.AGENT, null)
+                1L, new UserUpdateRequest(null, null, UserRole.AGENT, null, null)
         );
 
         assertEquals(UserRole.AGENT, response.role());
@@ -116,10 +132,146 @@ class UserServiceImplTest {
         when(repository.existsByEmailIgnoreCase("new@company.ru")).thenReturn(false);
 
         var response = service.updateUser(
-                1L, new UserUpdateRequest(null, " NEW@Company.RU ", null, null)
+                1L, new UserUpdateRequest(null, " NEW@Company.RU ", null, null, null)
         );
 
         assertEquals("new@company.ru", response.email());
+        assertEquals(1, user.getTokenVersion());
+    }
+
+    @Test
+    void updateUserRejectsBlankFullName() {
+        User user = user();
+        when(repository.findById(1L)).thenReturn(Optional.of(user));
+
+        assertThrows(
+                BadRequestException.class,
+                () -> service.updateUser(1L, new UserUpdateRequest("   ", null, null, null, null))
+        );
+    }
+
+    @Test
+    void updateUserRejectsRoleChangeForAgentWithActiveTickets() {
+        User agent = user();
+        agent.setRole(UserRole.AGENT);
+        when(repository.findById(1L)).thenReturn(Optional.of(agent));
+        when(currentUser.get()).thenReturn(administrator(99L));
+        when(ticketRepository.countByAssigneeIdAndStatusIn(
+                1L, AgentCapacityPolicy.ACTIVE_STATUSES
+        )).thenReturn(2L);
+
+        assertThrows(
+                ConflictException.class,
+                () -> service.updateUser(
+                        1L, new UserUpdateRequest(null, null, UserRole.EMPLOYEE, null, null)
+                )
+        );
+    }
+
+    @Test
+    void updateUserRejectsRemovingLastAdministrator() {
+        User admin = user();
+        admin.setRole(UserRole.ADMIN);
+        when(repository.findById(1L)).thenReturn(Optional.of(admin));
+        when(currentUser.get()).thenReturn(administrator(99L));
+        when(repository.countByRoleAndEnabledTrue(UserRole.ADMIN)).thenReturn(1L);
+
+        assertThrows(
+                ConflictException.class,
+                () -> service.updateUser(
+                        1L, new UserUpdateRequest(null, null, UserRole.EMPLOYEE, null, null)
+                )
+        );
+    }
+
+    @Test
+    void updateUserRejectsChangingOwnRole() {
+        User admin = administrator(1L);
+        when(repository.findById(1L)).thenReturn(Optional.of(admin));
+        when(currentUser.get()).thenReturn(admin);
+
+        assertThrows(
+                ConflictException.class,
+                () -> service.updateUser(
+                        1L, new UserUpdateRequest(null, null, UserRole.EMPLOYEE, null, null)
+                )
+        );
+    }
+
+    @Test
+    void deleteUserDeactivatesAccount() {
+        User user = user();
+        when(repository.findById(1L)).thenReturn(Optional.of(user));
+        when(currentUser.get()).thenReturn(administrator(99L));
+
+        service.deleteUser(1L);
+
+        assertFalse(user.isEnabled());
+        verify(repository, never()).delete(any(User.class));
+    }
+
+    @Test
+    void deleteUserRejectsSelfBlocking() {
+        User admin = administrator(1L);
+        when(repository.findById(1L)).thenReturn(Optional.of(admin));
+        when(currentUser.get()).thenReturn(admin);
+
+        assertThrows(ConflictException.class, () -> service.deleteUser(1L));
+    }
+
+    @Test
+    void deleteUserRejectsLastAdministrator() {
+        User admin = administrator(1L);
+        when(repository.findById(1L)).thenReturn(Optional.of(admin));
+        when(currentUser.get()).thenReturn(administrator(99L));
+        when(repository.countByRoleAndEnabledTrue(UserRole.ADMIN)).thenReturn(1L);
+
+        assertThrows(ConflictException.class, () -> service.deleteUser(1L));
+    }
+
+    @Test
+    void deleteUserRejectsAgentWithActiveTickets() {
+        User agent = user();
+        agent.setRole(UserRole.AGENT);
+        when(repository.findById(1L)).thenReturn(Optional.of(agent));
+        when(currentUser.get()).thenReturn(administrator(99L));
+        when(ticketRepository.countByAssigneeIdAndStatusIn(
+                1L, AgentCapacityPolicy.ACTIVE_STATUSES
+        )).thenReturn(1L);
+
+        assertThrows(ConflictException.class, () -> service.deleteUser(1L));
+    }
+
+    @Test
+    void changePasswordReplacesHashAndInvalidatesTokens() {
+        User user = user();
+        when(currentUser.get()).thenReturn(user);
+        when(passwordEncoder.matches("old-password", "encoded")).thenReturn(true);
+        when(passwordEncoder.encode("new-password")).thenReturn("encoded-new");
+
+        service.changePassword(new UserPasswordChangeRequest("old-password", "new-password"));
+
+        assertEquals("encoded-new", user.getPassword());
+        assertEquals(1, user.getTokenVersion());
+    }
+
+    @Test
+    void changePasswordRejectsWrongCurrentPassword() {
+        User user = user();
+        when(currentUser.get()).thenReturn(user);
+        when(passwordEncoder.matches("wrong", "encoded")).thenReturn(false);
+
+        assertThrows(
+                BadRequestException.class,
+                () -> service.changePassword(new UserPasswordChangeRequest("wrong", "new-password"))
+        );
+    }
+
+    private User administrator(Long id) {
+        User admin = user();
+        setId(admin, id);
+        admin.setRole(UserRole.ADMIN);
+        return admin;
     }
 
     private User user() {

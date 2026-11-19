@@ -45,7 +45,7 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new NotFoundException(INVALID_CREDENTIALS));
 
-        if (!passwordEncoder.matches(loginRequest.password(), user.getPassword())) {
+        if (!user.isEnabled() || !passwordEncoder.matches(loginRequest.password(), user.getPassword())) {
             throw new NotFoundException(INVALID_CREDENTIALS);
         }
 

@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, Building2, Tags, Plus, Trash2, Pencil, Ticket } from 'lucide-react';
+import { Users, Building2, Tags, Plus, Pencil, Ticket, Lock, Unlock, Trash2 } from 'lucide-react';
 import {
   createCategory,
   createDepartment,
   createUser,
   deleteCategory,
   deleteDepartment,
-  deleteUser,
   getDepartments,
   getUsers,
   updateCategory,
@@ -190,13 +189,15 @@ function UsersTab({ onError }: { onError: (e: string) => void }) {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm('Удалить пользователя?')) return;
+  const handleToggleEnabled = async (target: UserResponse) => {
+    if (target.enabled && !window.confirm(`Заблокировать пользователя ${target.fullName}?`)) {
+      return;
+    }
     try {
-      await deleteUser(id);
+      await updateUser(target.id, { enabled: !target.enabled });
       load();
     } catch (err: unknown) {
-      onError(getErrorMessage(err, 'Не удалось удалить пользователя'));
+      onError(getErrorMessage(err, 'Не удалось изменить статус пользователя'));
     }
   };
 
@@ -261,6 +262,7 @@ function UsersTab({ onError }: { onError: (e: string) => void }) {
               <th className="px-3 py-2">Email</th>
               <th className="px-3 py-2">Департамент</th>
               <th className="px-3 py-2">Роль</th>
+              <th className="px-3 py-2">Статус</th>
               <th className="px-3 py-2"></th>
             </tr>
           </thead>
@@ -268,7 +270,7 @@ function UsersTab({ onError }: { onError: (e: string) => void }) {
             {users.map((u) => {
               const rowEditing = editing?.id === u.id ? editing : null;
               return (
-                <tr key={u.id}>
+                <tr key={u.id} className={u.enabled ? undefined : 'bg-slate-50 text-slate-400'}>
                   <td className="px-3 py-2 text-slate-800">
                     {rowEditing ? (
                       <input
@@ -332,6 +334,17 @@ function UsersTab({ onError }: { onError: (e: string) => void }) {
                     )}
                   </td>
                   <td className="px-3 py-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                        u.enabled
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {u.enabled ? 'Активен' : 'Заблокирован'}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2">
                     {rowEditing ? (
                       <div className="flex gap-2">
                         <button
@@ -357,11 +370,15 @@ function UsersTab({ onError }: { onError: (e: string) => void }) {
                           <Pencil className="h-4 w-4" />
                         </button>
                         <button
-                          title="Удалить"
-                          onClick={() => handleDelete(u.id)}
-                          className="rounded p-1 text-red-400 hover:bg-red-50 hover:text-red-600"
+                          title={u.enabled ? 'Заблокировать' : 'Разблокировать'}
+                          onClick={() => handleToggleEnabled(u)}
+                          className={`rounded p-1 ${
+                            u.enabled
+                              ? 'text-amber-500 hover:bg-amber-50 hover:text-amber-600'
+                              : 'text-emerald-500 hover:bg-emerald-50 hover:text-emerald-600'
+                          }`}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          {u.enabled ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
                         </button>
                       </div>
                     )}
