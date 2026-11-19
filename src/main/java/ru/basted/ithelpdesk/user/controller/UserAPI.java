@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,6 +30,7 @@ import ru.basted.ithelpdesk.core.exception.ApiError;
 import ru.basted.ithelpdesk.user.dto.UserCreateRequest;
 import ru.basted.ithelpdesk.user.dto.UserResponse;
 import ru.basted.ithelpdesk.user.dto.UserLimitsRequest;
+import ru.basted.ithelpdesk.user.dto.UserPasswordChangeRequest;
 import ru.basted.ithelpdesk.user.dto.UserUpdateRequest;
 
 @Tag(name = "Пользователи", description = "Управление пользователями и каталогом сотрудников")
@@ -39,6 +41,7 @@ public interface UserAPI {
               "fullName": "Иванов Иван Иванович",
               "email": "ivanov.ii@company.ru",
               "role": "EMPLOYEE",
+              "enabled": true,
               "departmentName": "Департамент тестирования программных продуктов",
               "ticketLimit": 10,
               "timeLimitHours": 24
@@ -215,11 +218,36 @@ public interface UserAPI {
     );
 
     @Operation(
-            summary = "Удалить пользователя",
-            description = "Удаление или деактивация пользователя. Доступно только администраторам"
+            summary = "Изменить собственный пароль",
+            description = "Меняет пароль текущего аутентифицированного пользователя. "
+                    + "После успешной смены все ранее выданные токены становятся недействительными, "
+                    + "поэтому требуется повторный вход"
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Пользователь успешно удалён"),
+            @ApiResponse(responseCode = "204", description = "Пароль изменён"),
+            @ApiResponse(responseCode = "400", description = "Неверный текущий пароль или некорректный новый пароль",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiError.class),
+                            examples = @ExampleObject(value = "{\"message\":\"Неверный текущий пароль\"}"))),
+            @ApiResponse(responseCode = "404",
+                    description = "Ресурс не найден или требуется аутентификация",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiError.class),
+                            examples = @ExampleObject(value = ERROR_404_GENERIC_JSON)))
+    })
+    @PutMapping("/me/password")
+    ResponseEntity<Void> changePassword(
+            @Valid @RequestBody UserPasswordChangeRequest request
+    );
+
+    @Operation(
+            summary = "Заблокировать пользователя",
+            description = "Деактивирует учётную запись: вход и использование API становятся недоступны, "
+                    + "а исторические заявки и сообщения сохраняются. Доступно только администраторам. "
+                    + "Нельзя заблокировать самого себя, последнего администратора или специалиста с активными заявками"
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Пользователь заблокирован"),
             @ApiResponse(responseCode = "404",
                     description = "Пользователь не найден или ресурс скрыт",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -227,7 +255,12 @@ public interface UserAPI {
                             examples = {
                                     @ExampleObject(name = "Не найден пользователь", value = ERROR_404_USER_JSON),
                                     @ExampleObject(name = "Ресурс скрыт", value = ERROR_404_GENERIC_JSON)
-                            }))
+                            })),
+            @ApiResponse(responseCode = "409", description = "Блокировка нарушает правила учётных записей",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiError.class),
+                            examples = @ExampleObject(
+                                    value = "{\"message\":\"Нельзя изменить роль или заблокировать специалиста с активными заявками\"}")))
     })
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")

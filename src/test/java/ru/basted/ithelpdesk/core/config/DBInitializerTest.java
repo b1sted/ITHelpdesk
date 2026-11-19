@@ -44,7 +44,9 @@ class DBInitializerTest {
                 passwordEncoder,
                 "admin@company.ru",
                 "Admin2024!",
-                ""
+                "",
+                true,
+                false
         );
     }
 
@@ -77,5 +79,61 @@ class DBInitializerTest {
 
         verify(userRepository, never()).save(any(User.class));
         verify(departmentRepository, never()).findByName(any());
+    }
+
+    @Test
+    void doesNothingWhenSeedingIsDisabled() {
+        DBInitializer disabled = new DBInitializer(
+                departmentRepository,
+                userRepository,
+                passwordEncoder,
+                "admin@company.ru",
+                "Admin2024!",
+                "",
+                false,
+                false
+        );
+
+        disabled.run(applicationArguments);
+
+        verify(userRepository, never()).existsByEmailIgnoreCase(any());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void rejectsDevelopmentAdminPasswordInStrictMode() {
+        DBInitializer strict = new DBInitializer(
+                departmentRepository,
+                userRepository,
+                passwordEncoder,
+                "admin@company.ru",
+                "Admin2024!",
+                "",
+                true,
+                true
+        );
+        when(userRepository.existsByEmailIgnoreCase("admin@company.ru")).thenReturn(false);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> strict.run(applicationArguments)
+        );
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void fallsBackToFirstDepartmentWhenDefaultIsRenamed() {
+        Department department = new Department();
+        department.setName("Служба поддержки");
+        when(userRepository.existsByEmailIgnoreCase("admin@company.ru")).thenReturn(false);
+        when(departmentRepository.findByName("IT Service Desk")).thenReturn(Optional.empty());
+        when(departmentRepository.findFirstByOrderByIdAsc()).thenReturn(Optional.of(department));
+        when(passwordEncoder.encode("Admin2024!")).thenReturn("encoded");
+
+        initializer.run(applicationArguments);
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertEquals(department, captor.getValue().getDepartment());
     }
 }

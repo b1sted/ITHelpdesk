@@ -18,6 +18,10 @@ public record UserResponse(
     @Schema(description = "Роль пользователя", example = "EMPLOYEE")
     UserRole role,
 
+    @Schema(description = "Признак активной учётной записи. false — учётная запись заблокирована",
+            example = "true")
+    boolean enabled,
+
     @Schema(description = "Название департамента пользователя", example = "Департамент разработки")
     String departmentName,
 

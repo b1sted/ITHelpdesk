@@ -2,9 +2,12 @@ package ru.basted.ithelpdesk.auth.security;
 
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -22,6 +25,7 @@ import ru.basted.ithelpdesk.user.repository.UserRepository;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+    private static final Logger LOGGER = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
@@ -52,15 +56,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Jwt jwt = jwtService.decode(token);
             String email = jwt.getSubject();
             Object uidClaim = jwt.getClaim("uid");
+            Object tokenVersionClaim = jwt.getClaim("tv");
 
-            if (!(uidClaim instanceof Number uid)) {
+            if (!(uidClaim instanceof Number uid)
+                    || !(tokenVersionClaim instanceof Number tokenVersion)) {
                 return;
             }
 
             userRepository.findById(uid.longValue())
+                    .filter(User::isEnabled)
                     .filter(user -> user.getEmail().equals(email))
+                    .filter(user -> user.getTokenVersion() == tokenVersion.intValue())
                     .ifPresent(user -> setAuthentication(user, request));
-        } catch (RuntimeException ex) {
+        } catch (JwtException | IllegalArgumentException ex) {
+            LOGGER.debug("Отклонён JWT: {}", ex.getMessage());
             SecurityContextHolder.clearContext();
         }
     }

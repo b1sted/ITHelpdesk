@@ -56,7 +56,7 @@ public class StatisticsServiceImpl implements StatisticsService {
                 .stream()
                 .collect(Collectors.toMap(AgentOverdueCounts::getAgentId, AgentOverdueCounts::getOverdue));
 
-        return userRepository.findAllByRoleOrderByFullNameAsc(UserRole.AGENT)
+        return userRepository.findAllByRoleAndEnabledTrueOrderByFullNameAsc(UserRole.AGENT)
                 .stream()
                 .map(agent -> toResponse(
                         agent,

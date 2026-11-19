@@ -50,7 +50,7 @@ class StatisticsServiceImplTest {
         agent.setTicketLimit(5);
         agent.setTimeLimitHours(12);
 
-        when(userRepository.findAllByRoleOrderByFullNameAsc(UserRole.AGENT))
+        when(userRepository.findAllByRoleAndEnabledTrueOrderByFullNameAsc(UserRole.AGENT))
                 .thenReturn(List.of(agent));
         when(ticketRepository.countTicketsByAssignee(
                 AgentCapacityPolicy.ACTIVE_STATUSES, TicketStatus.RESOLVED, TicketStatus.CLOSED
