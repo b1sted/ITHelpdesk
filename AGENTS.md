@@ -67,11 +67,11 @@ When an agent claims an overdue `NEW` ticket that has an `APPROVED` `RELEASE` re
 |:---:|:---|:---|:---|:---|:---|
 | **BP-1** | **Ticket Registration** | *None* | `NEW` | `EMPLOYEE` | Creates ticket record; `assignee` is set to `null`; sets `created_at` and initializes `extension_hours = 0`. |
 | **BP-2** | **Claim Ticket** | `NEW` | `IN_PROGRESS` | `AGENT` | Sets `assignee_id = authenticated_agent_id`; moves status to `IN_PROGRESS`. Rejected with `409 Conflict` when the agent already has `ticket_limit` active tickets (`IN_PROGRESS`, `WAITING_USER`, `ANSWERED`). |
-| **BP-3** | **Add Message** | *Any active* | *Unchanged* (or `ANSWERED`) | `EMPLOYEE`, `AGENT` (Assignee) | Appends a new immutable message to `messages` linked to the ticket. An agent may post only after claiming the ticket (must be its assignee) and can always read the thread. When the **author** of a `WAITING_USER` ticket sends a message, the status automatically becomes `ANSWERED`. |
+| **BP-3** | **Add Message** | *Any active* | *Unchanged* (or `ANSWERED`) | `EMPLOYEE`, `AGENT` (Assignee) | Appends a new immutable message to `messages` linked to the ticket. An agent may post only after claiming the ticket (must be its assignee) and can always read the thread. When the **author** of a `WAITING_USER` ticket sends a message, the status automatically becomes `ANSWERED`. `RESOLVED` and `CLOSED` tickets are read-only for the thread (409 Conflict). |
 | **BP-4** | **Pause Ticket** | `IN_PROGRESS` | `WAITING_USER` | `AGENT` (Assignee) | Toggles status to indicate pending user action. |
 | **BP-5** | **Resolve Ticket** | `IN_PROGRESS`, `WAITING_USER`, `ANSWERED` | `RESOLVED` | `AGENT` (Assignee) | Sets status to `RESOLVED`, records `resolved_at`, clears `closed_at`; locks specialist editing actions. |
 | **BP-6** | **Confirm & Close** | `RESOLVED` | `CLOSED` | `EMPLOYEE` (Author) | Sets status to `CLOSED`, records `closed_at`; ticket moves to archive. |
-| **BP-7** | **Reopen Ticket** | `RESOLVED` | `IN_PROGRESS` | `EMPLOYEE` (Author) | Reverts status to `IN_PROGRESS`, clears `resolved_at` and `closed_at`; requires a reason (`reason` field of `TicketStatusChangeRequest`). |
+| **BP-7** | **Reopen Ticket** | `RESOLVED` | `IN_PROGRESS` | `EMPLOYEE` (Author) | Reverts status to `IN_PROGRESS`, clears `resolved_at` and `closed_at`; requires a reason (`reason` field of `TicketStatusChangeRequest`) and stores an immutable `ticket_reopenings` row with the author and timestamp. |
 | **BP-8** | **Resume Work** | `ANSWERED` | `IN_PROGRESS` | `AGENT` (Assignee) | The specialist continues working after the author's reply. |
 | **BP-9** | **Request Release** | *Any active assigned* | *Unchanged* | `AGENT` (Assignee) | Creates a `PENDING` `ticket_requests` record of type `RELEASE` with a mandatory `reason`. No ticket mutation happens until the manager decides. |
 | **BP-10** | **Request Reassignment** | *Any active assigned* | *Unchanged* | `AGENT` (Assignee) | Creates a `PENDING` `ticket_requests` record of type `REASSIGN` with a mandatory `reason` and an optional `target_assignee_id` pointing to another `AGENT` (the manager may choose instead). No ticket mutation happens until the manager decides. |
@@ -83,7 +83,7 @@ When an agent claims an overdue `NEW` ticket that has an `APPROVED` `RELEASE` re
 
 ---
 
-## 5. Relational Database Schema (9 Entities)
+## 5. Relational Database Schema (10 Entities)
 
 All tables must be normalized (3NF). Class names must be **singular**, and table names must be **plural**.
 
@@ -97,7 +97,8 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
                                   │
                                   ├── 1 ─── N [ ticket_requests ]
                                   ├── 1 ─── N [ ticket_deadline_extensions ]
-                                  └── 1 ─── N [ ticket_closures ]
+                                  ├── 1 ─── N [ ticket_closures ]
+                                  └── 1 ─── N [ ticket_reopenings ]
 
  [ support_settings ] — singleton row with automation settings
 ```
@@ -176,7 +177,15 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
    * `closed_by_id`: `BIGINT` (Foreign Key -> `users.id`, Not Null)
    * The record is immutable and is exposed in `TicketResponse.closure`; tickets closed by the author or the daemon do not have a closure row.
 
-9. **`support_settings`**
+9. **`ticket_reopenings`**
+   * `id`: `BIGINT` (Primary Key, Identity)
+   * `reason`: `TEXT` (Not Null, mandatory justification from the author)
+   * `created_at`: `TIMESTAMP` (Not Null)
+   * `ticket_id`: `BIGINT` (Foreign Key -> `tickets.id`, Not Null)
+   * `reopened_by_id`: `BIGINT` (Foreign Key -> `users.id`, Not Null)
+   * The record is immutable and is exposed in `TicketResponse.reopenings`; it is created for every `RESOLVED -> IN_PROGRESS` transition.
+
+10. **`support_settings`**
    * `id`: `BIGINT` (Primary Key, Identity)
    * `auto_close_resolved_hours`: `INTEGER` (Not Null, default 0; 0 disables auto-closing, negative values are rejected by a CHECK constraint)
    * The table is a singleton: a unique index on a constant expression allows at most one row.
@@ -243,7 +252,9 @@ ru.basted.ithelpdesk.<feature>/
 * **SLA:** each agent has a persisted non-null `time_limit_hours` limit; `app.ticket.overdue-hours` (env `TICKET_OVERDUE_HOURS`) is the fallback for unassigned tickets only. `WAITING_USER` tickets are excluded from overdue detection.
 * **Deadline extension:** the assigned agent, a manager or an administrator can extend an active ticket by 1–720 hours in total with a mandatory reason. Every action is stored in `ticket_deadline_extensions` and increments `tickets.extension_hours`.
 * **Auto-prolongation after release:** claiming an overdue `NEW` ticket that has an `APPROVED` `RELEASE` request automatically resets its deadline to `now + claiming_agent.time_limit_hours`; the service stores a `ticket_deadline_extensions` row with the claiming agent as `created_by` (reason: «Автоматическое продление срока после отказа предыдущего специалиста»). The automatic value is not limited by the manual 720-hour cap.
-* **Auto-closing:** `SYSTEM_DAEMON` runs every `app.ticket.auto-close-check-ms` (default 1 hour) and closes `RESOLVED` tickets older than `support_settings.auto_close_resolved_hours`; `0` disables it.
+* **Auto-closing:** `SYSTEM_DAEMON` runs every `app.ticket.auto-close-check-ms` (default 1 hour) and closes `RESOLVED` tickets older than `support_settings.auto_close_resolved_hours`; `0` disables it. The daemon issues a single `UPDATE ... WHERE status = RESOLVED AND resolved_at <= cutoff`, so one concurrent edit cannot roll back the whole batch.
+* **Reopen history:** every `RESOLVED -> IN_PROGRESS` transition by the author stores an immutable `ticket_reopenings` row and is returned in `TicketResponse.reopenings`.
+* **Request cancellation:** the requesting agent may cancel their own `PENDING` request; it becomes `CANCELLED` and stays in the history.
 * **Concurrency:** `tickets` and `ticket_requests` carry a `version` column with JPA `@Version`. Taking a ticket is an atomic `UPDATE ... WHERE status = NEW` that also re-checks the agent capacity; a stale optimistic update is mapped to `409 Conflict` with a Russian message.
 
 ### 6.5. OpenAPI (Swagger) Documentation, Validation & Localization Rules
@@ -338,8 +349,9 @@ An agent can always read the thread but may post only when the ticket is assigne
 | `GET` | `/tickets/{id}/requests` | List the request history of one ticket | `AGENT`, `MANAGER`, `ADMIN` | `200 OK`, `404 Not Found` |
 | `GET` | `/requests` | List all requests, optionally filtered by `status` (`PENDING`, `APPROVED`, `REJECTED`); without a filter returns the full history | `MANAGER`, `ADMIN` | `200 OK` |
 | `PATCH`| `/requests/{id}/decision` | Approve or reject a request, optionally with a comment (BP-11) | `MANAGER`, `ADMIN` | `200 OK`, `400 Bad Request`, `409 Conflict` |
+| `PATCH`| `/requests/{id}/cancel` | Cancel the authenticated agent's own `PENDING` request | `AGENT` (Requester) | `200 OK`, `404 Not Found`, `409 Conflict` |
 
-Only one `PENDING` request per ticket is allowed; this is enforced both by the service and by the partial unique index `ux_ticket_requests_one_pending`. An approved `RELEASE` returns the ticket to `NEW` with no assignee; an approved `REASSIGN` transfers it to the chosen agent and re-checks that agent's capacity.
+Only one `PENDING` request per ticket is allowed; this is enforced both by the service and by the partial unique index `ux_ticket_requests_one_pending`. An approved `RELEASE` returns the ticket to `NEW` with no assignee; an approved `REASSIGN` transfers it to the chosen agent and re-checks that agent's capacity. A request cancelled by its requester keeps the `CANCELLED` status in the history.
 
 ### 7.9. Support Settings (Manager & Admin)
 | HTTP Method | Endpoint | Description | Permitted Roles | Expected Status |
@@ -398,9 +410,9 @@ frontend/
 2. **Screen 2 (Ticket List):** Table with columns: Number, Title, Category, Assignee, Status (color-coded badge), Created Date. `EMPLOYEE` sees only own tickets with `[Активные]` / `[Архив]` filters; `AGENT` sees assigned tickets and the unassigned `NEW` queue with the full status filter set; `MANAGER` and `ADMIN` see all tickets with the full status filter set. Overdue rows are highlighted in red and carry a `[Просрочена]` badge for `AGENT`, `MANAGER` and `ADMIN` only. Rows are ordered by status (`NEW` → `IN_PROGRESS` → `WAITING_USER` → `ANSWERED` → `RESOLVED` → `CLOSED`) and then by number (id) ascending for every role. Displays `[+ Создать заявку]` button only for `ROLE_EMPLOYEE`.
 3. **Screen 3 (Create Ticket Form):** Category dropdown, Title input, Description textarea. Validates required fields before submitting to `POST /api/v1/tickets`.
 4. **Screen 4 (Ticket Details - Adaptive 4a / 4b / 4c / 4d View):**
-   * Layout: the title, description and overdue warning form a compact header; the main column holds the role-specific action panel and the chronological `MessageThread`; ticket metadata and the deadline card sit in the right sidebar; completed release/reassignment requests and deadline extensions are collapsed into the `История заявки` block. Pending requests that a manager or administrator must decide are highlighted separately above the columns.
+   * Layout: the title, description and overdue warning form a compact header; the main column holds the role-specific action panel and the chronological `MessageThread`; ticket metadata and the deadline card sit in the right sidebar; completed release/reassignment requests, deadline extensions and reopen reasons are collapsed into the `История заявки` block. Pending requests that a manager or administrator must decide are highlighted separately above the columns.
    * Main section: full description and chronological `MessageThread`; right sidebar: ticket metadata (including `resolvedAt` / `closedAt` when present) and the deadline card.
-   * Conversation rules: an `AGENT` sees the whole thread but the submission form is hidden until the agent is the ticket assignee (a hint explains why); an `EMPLOYEE` sees the form only in their own ticket while it is not `CLOSED` and cannot access foreign tickets; an `ADMIN` and a `MANAGER` see the whole thread in read-only mode.
+   * Conversation rules: an `AGENT` sees the whole thread but the submission form is hidden until the agent is the ticket assignee (a hint explains why); an `EMPLOYEE` sees the form only in their own ticket while it is not `CLOSED` or `RESOLVED` and cannot access foreign tickets; an `ADMIN` and a `MANAGER` see the whole thread in read-only mode.
    * Action panel adapts dynamically based on authenticated role and current ticket status:
       * **Agent View (4a):** Shows `[Взять в работу]` if `status === 'NEW'`. Shows `[Жду ответа]`, `[Решено]` and `[Закрыть заявку]` if `status === 'IN_PROGRESS'` (the pause button is absent for `WAITING_USER`), and `[Продолжить работу]` / `[Решено]` / `[Закрыть заявку]` if `status === 'ANSWERED'`. `[Закрыть заявку]` opens a dialog with a mandatory reason and is used when the ticket cannot be fulfilled. Action buttons are hidden if `status === 'RESOLVED'`.
       * **Author View (4b):** Action buttons are hidden while `NEW` or `IN_PROGRESS`. Shows `[Закрыть заявку]` and `[Вернуть на доработку]` ONLY when `status === 'RESOLVED'`.
@@ -447,6 +459,13 @@ export interface TicketClosureResponse {
   closedBy: UserSummary;
 }
 
+export interface TicketReopeningResponse {
+  id: number;
+  reason: string;
+  createdAt: string;
+  reopenedBy: UserSummary;
+}
+
 export interface TicketResponse {
   id: number;
   title: string;
@@ -462,6 +481,7 @@ export interface TicketResponse {
   closedAt: string | null;
   extensionHours: number;
   deadlineExtensions: TicketDeadlineExtensionResponse[];
+  reopenings: TicketReopeningResponse[];
   messages: MessageResponse[];
   closure: TicketClosureResponse | null;
 }
