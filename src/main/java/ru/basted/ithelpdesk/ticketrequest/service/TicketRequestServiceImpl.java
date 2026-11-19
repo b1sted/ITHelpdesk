@@ -4,9 +4,14 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import ru.basted.ithelpdesk.core.dto.PageResponse;
 import ru.basted.ithelpdesk.core.exception.BadRequestException;
 import ru.basted.ithelpdesk.core.exception.ConflictException;
 import ru.basted.ithelpdesk.core.exception.NotFoundException;
@@ -114,14 +119,17 @@ public class TicketRequestServiceImpl implements TicketRequestService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<TicketRequestResponse> getRequests(TicketRequestStatus status) {
-        List<TicketRequest> requests = status == null
-                ? repository.findAllByOrderByCreatedAtDesc()
-                : repository.findAllByStatusOrderByCreatedAtDesc(status);
+    public PageResponse<TicketRequestResponse> getRequests(
+            TicketRequestStatus status,
+            int page,
+            int size
+    ) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<TicketRequest> requests = status == null
+                ? repository.findAll(pageable)
+                : repository.findAllByStatus(status, pageable);
 
-        return requests.stream()
-                .map(this::toResponse)
-                .toList();
+        return PageResponse.of(requests.map(this::toResponse));
     }
 
     @Override

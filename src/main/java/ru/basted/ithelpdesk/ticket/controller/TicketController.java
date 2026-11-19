@@ -7,9 +7,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import ru.basted.ithelpdesk.core.dto.PageResponse;
 import ru.basted.ithelpdesk.ticket.dto.TicketCreateRequest;
 import ru.basted.ithelpdesk.ticket.dto.TicketDeadlineExtensionRequest;
 import ru.basted.ithelpdesk.ticket.dto.TicketResponse;
+import ru.basted.ithelpdesk.ticket.dto.TicketScope;
 import ru.basted.ithelpdesk.ticket.dto.TicketStatusChangeRequest;
 import ru.basted.ithelpdesk.ticket.entity.TicketStatus;
 import ru.basted.ithelpdesk.ticket.service.TicketService;
@@ -30,8 +32,13 @@ public class TicketController implements TicketAPI {
     }
 
     @Override
-    public ResponseEntity<List<TicketResponse>> getAllTickets(TicketStatus status) {
-        return ResponseEntity.ok(service.getAllTickets(status));
+    public ResponseEntity<PageResponse<TicketResponse>> getAllTickets(
+            TicketStatus status,
+            TicketScope scope,
+            int page,
+            int size
+    ) {
+        return ResponseEntity.ok(service.getAllTickets(status, scope, page, size));
     }
 
     @Override

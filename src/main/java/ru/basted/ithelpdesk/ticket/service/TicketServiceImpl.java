@@ -2,17 +2,20 @@ package ru.basted.ithelpdesk.ticket.service;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import ru.basted.ithelpdesk.category.entity.Category;
 import ru.basted.ithelpdesk.category.repository.CategoryRepository;
+import ru.basted.ithelpdesk.core.dto.PageResponse;
 import ru.basted.ithelpdesk.core.exception.BadRequestException;
 import ru.basted.ithelpdesk.core.exception.ConflictException;
 import ru.basted.ithelpdesk.core.exception.NotFoundException;
@@ -25,6 +28,7 @@ import ru.basted.ithelpdesk.ticket.dto.TicketDeadlineExtensionRequest;
 import ru.basted.ithelpdesk.ticket.dto.TicketDeadlineExtensionResponse;
 import ru.basted.ithelpdesk.ticket.dto.TicketReopeningResponse;
 import ru.basted.ithelpdesk.ticket.dto.TicketResponse;
+import ru.basted.ithelpdesk.ticket.dto.TicketScope;
 import ru.basted.ithelpdesk.ticket.dto.TicketStatusChangeRequest;
 import ru.basted.ithelpdesk.ticket.entity.Ticket;
 import ru.basted.ithelpdesk.ticket.entity.TicketClosure;
@@ -36,6 +40,7 @@ import ru.basted.ithelpdesk.ticket.repository.TicketClosureRepository;
 import ru.basted.ithelpdesk.ticket.repository.TicketDeadlineExtensionRepository;
 import ru.basted.ithelpdesk.ticket.repository.TicketReopeningRepository;
 import ru.basted.ithelpdesk.ticket.repository.TicketRepository;
+import ru.basted.ithelpdesk.ticket.repository.TicketSpecifications;
 import ru.basted.ithelpdesk.ticketrequest.entity.TicketRequestStatus;
 import ru.basted.ithelpdesk.ticketrequest.entity.TicketRequestType;
 import ru.basted.ithelpdesk.ticketrequest.repository.TicketRequestRepository;
@@ -47,9 +52,6 @@ import ru.basted.ithelpdesk.user.entity.UserRole;
 public class TicketServiceImpl implements TicketService {
     private static final Set<TicketStatus> RESOLVABLE_STATUSES =
             Set.of(TicketStatus.IN_PROGRESS, TicketStatus.WAITING_USER, TicketStatus.ANSWERED);
-    private static final Comparator<Ticket> LIST_ORDER =
-            Comparator.comparingInt((Ticket ticket) -> statusOrder(ticket.getStatus()))
-                    .thenComparing(Ticket::getId);
     private static final String RELEASE_AUTO_EXTENSION_REASON =
             "Автоматическое продление срока после отказа предыдущего специалиста";
 
@@ -108,18 +110,20 @@ public class TicketServiceImpl implements TicketService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<TicketResponse> getAllTickets(TicketStatus status) {
+    public PageResponse<TicketResponse> getAllTickets(
+            TicketStatus status,
+            TicketScope scope,
+            int page,
+            int size
+    ) {
         User viewer = currentUser.get();
-        List<Ticket> tickets = switch (viewer.getRole()) {
-            case EMPLOYEE -> findOwnTickets(viewer, status);
-            case AGENT -> findAgentTickets(viewer, status);
-            default -> findAllTickets(status);
-        };
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Ticket> tickets = repository.findAll(
+                TicketSpecifications.forViewer(viewer, status, scope),
+                pageable
+        );
 
-        return tickets.stream()
-                .sorted(LIST_ORDER)
-                .map(ticket -> toResponse(ticket, false))
-                .toList();
+        return PageResponse.of(tickets.map(ticket -> toResponse(ticket, false)));
     }
 
     @Override
@@ -340,17 +344,6 @@ public class TicketServiceImpl implements TicketService {
         return ticket;
     }
 
-    private static int statusOrder(TicketStatus status) {
-        return switch (status) {
-            case NEW -> 1;
-            case IN_PROGRESS -> 2;
-            case WAITING_USER -> 3;
-            case ANSWERED -> 4;
-            case RESOLVED -> 5;
-            case CLOSED -> 6;
-        };
-    }
-
     private void checkRule(boolean condition, String message) {
         if (!condition) {
             throw new ConflictException(message);
@@ -368,30 +361,6 @@ public class TicketServiceImpl implements TicketService {
                 && !viewer.getId().equals(ticket.getCreator().getId())) {
             throw new NotFoundException("Не найдена заявка с ID %d".formatted(ticket.getId()));
         }
-    }
-
-    private List<Ticket> findOwnTickets(User viewer, TicketStatus status) {
-        return status == null
-                ? repository.findAllByCreatorIdOrderByCreatedAtDesc(viewer.getId())
-                : repository.findAllByCreatorIdAndStatusOrderByCreatedAtDesc(viewer.getId(), status);
-    }
-
-    private List<Ticket> findAgentTickets(User viewer, TicketStatus status) {
-        if (status == null) {
-            return repository.findAllByAssigneeIdOrStatusOrderByCreatedAtDesc(
-                    viewer.getId(), TicketStatus.NEW
-            );
-        }
-        if (status == TicketStatus.NEW) {
-            return repository.findAllByStatusOrderByCreatedAtDesc(TicketStatus.NEW);
-        }
-        return repository.findAllByAssigneeIdAndStatusOrderByCreatedAtDesc(viewer.getId(), status);
-    }
-
-    private List<Ticket> findAllTickets(TicketStatus status) {
-        return status == null
-                ? repository.findAllByOrderByCreatedAtDesc()
-                : repository.findAllByStatusOrderByCreatedAtDesc(status);
     }
 
     private Ticket findTicket(Long id) {

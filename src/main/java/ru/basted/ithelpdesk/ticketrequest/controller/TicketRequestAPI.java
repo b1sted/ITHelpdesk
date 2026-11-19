@@ -3,6 +3,7 @@ package ru.basted.ithelpdesk.ticketrequest.controller;
 import java.util.List;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 import org.springframework.http.MediaType;
@@ -25,6 +26,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import ru.basted.ithelpdesk.core.dto.PageResponse;
 import ru.basted.ithelpdesk.core.exception.ApiError;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestCreateRequest;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestDecisionRequest;
@@ -58,7 +60,8 @@ public interface TicketRequestAPI {
               },
               "decidedBy": null
             }""";
-    String REQUEST_LIST_JSON = "[" + REQUEST_JSON + "]";
+    String REQUEST_LIST_JSON = "{\"content\":[" + REQUEST_JSON
+            + "],\"page\":0,\"size\":20,\"totalElements\":1,\"totalPages\":1}";
     String ERROR_404_GENERIC_JSON = "{\"message\":\"Ресурс не найден\"}";
     String ERROR_404_TICKET_JSON = "{\"message\":\"Не найдена заявка с ID 99\"}";
     String ERROR_409_JSON = "{\"message\":\"По заявке уже есть запрос, ожидающий решения руководителя\"}";
@@ -127,12 +130,12 @@ public interface TicketRequestAPI {
 
     @Operation(
             summary = "Получить запросы на рассмотрение",
-            description = "Возвращает запросы специалистов. Доступно руководителю и администратору"
+            description = "Возвращает страницу запросов специалистов. Доступно руководителю и администратору"
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Список запросов",
+            @ApiResponse(responseCode = "200", description = "Страница запросов",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            array = @ArraySchema(schema = @Schema(implementation = TicketRequestResponse.class)),
+                            schema = @Schema(implementation = PageResponse.class),
                             examples = @ExampleObject(value = REQUEST_LIST_JSON))),
             @ApiResponse(responseCode = "404",
                     description = "Ресурс не найден или недостаточно прав",
@@ -142,9 +145,18 @@ public interface TicketRequestAPI {
     })
     @GetMapping("/requests")
     @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
-    ResponseEntity<List<TicketRequestResponse>> getRequests(
+    ResponseEntity<PageResponse<TicketRequestResponse>> getRequests(
             @Parameter(description = "Фильтр по статусу запроса")
-            @RequestParam(required = false) TicketRequestStatus status
+            @RequestParam(required = false) TicketRequestStatus status,
+
+            @Parameter(description = "Номер страницы, начиная с 0", example = "0")
+            @RequestParam(defaultValue = "0")
+            @Min(value = 0, message = "Номер страницы не может быть отрицательным") int page,
+
+            @Parameter(description = "Размер страницы, не более 100", example = "20")
+            @RequestParam(defaultValue = "20")
+            @Min(value = 1, message = "Размер страницы должен быть не менее 1")
+            @Max(value = 100, message = "Размер страницы не может превышать 100") int size
     );
 
     @Operation(

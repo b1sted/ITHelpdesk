@@ -3,6 +3,7 @@ package ru.basted.ithelpdesk.ticket.controller;
 import java.util.List;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 import org.springframework.http.MediaType;
@@ -25,10 +26,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import ru.basted.ithelpdesk.core.dto.PageResponse;
 import ru.basted.ithelpdesk.core.exception.ApiError;
 import ru.basted.ithelpdesk.ticket.dto.TicketCreateRequest;
 import ru.basted.ithelpdesk.ticket.dto.TicketDeadlineExtensionRequest;
 import ru.basted.ithelpdesk.ticket.dto.TicketResponse;
+import ru.basted.ithelpdesk.ticket.dto.TicketScope;
 import ru.basted.ithelpdesk.ticket.dto.TicketStatusChangeRequest;
 import ru.basted.ithelpdesk.ticket.entity.TicketStatus;
 
@@ -77,7 +80,8 @@ public interface TicketAPI {
                 }
               ]
             }""";
-    String TICKET_LIST_JSON = "[" + TICKET_JSON + "]";
+    String TICKET_LIST_JSON = "{\"content\":[" + TICKET_JSON
+            + "],\"page\":0,\"size\":20,\"totalElements\":1,\"totalPages\":1}";
     String ERROR_404_GENERIC_JSON = "{\"message\":\"Ресурс не найден\"}";
     String ERROR_404_TICKET_JSON = "{\"message\":\"Не найдена заявка с ID 99\"}";
     String ERROR_404_CATEGORY_JSON = "{\"message\":\"Не найдена категория с ID 99\"}";
@@ -116,14 +120,15 @@ public interface TicketAPI {
 
     @Operation(
             summary = "Получить список заявок",
-            description = "Возвращает список заявок. Сотрудник видит только свои заявки, "
+            description = "Возвращает страницу заявок. Сотрудник видит только свои заявки, "
                     + "специалист — назначенные ему и новые, руководитель и администратор — все. "
-                    + "Можно отфильтровать по статусу"
+                    + "Можно отфильтровать по статусу и области (все, активные, архив). "
+                    + "Заявки упорядочены по статусу, затем по номеру"
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Список заявок",
+            @ApiResponse(responseCode = "200", description = "Страница заявок",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            array = @ArraySchema(schema = @Schema(implementation = TicketResponse.class)),
+                            schema = @Schema(implementation = PageResponse.class),
                             examples = @ExampleObject(value = TICKET_LIST_JSON))),
             @ApiResponse(responseCode = "404",
                     description = "Ресурс не найден или требуется аутентификация",
@@ -132,9 +137,20 @@ public interface TicketAPI {
                             examples = @ExampleObject(value = ERROR_404_GENERIC_JSON)))
     })
     @GetMapping
-    ResponseEntity<List<TicketResponse>> getAllTickets(
+    ResponseEntity<PageResponse<TicketResponse>> getAllTickets(
             @Parameter(description = "Фильтр по статусу заявки")
-            @RequestParam(required = false) TicketStatus status
+            @RequestParam(required = false) TicketStatus status,
+
+            @Parameter(description = "Область списка: ALL — все, ACTIVE — все кроме закрытых, ARCHIVE — закрытые")
+            @RequestParam(defaultValue = "ALL") TicketScope scope,
+
+            @Parameter(description = "Номер страницы, начиная с 0", example = "0")
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "Номер страницы не может быть отрицательным") int page,
+
+            @Parameter(description = "Размер страницы, не более 100", example = "20")
+            @RequestParam(defaultValue = "20")
+            @Min(value = 1, message = "Размер страницы должен быть не менее 1")
+            @Max(value = 100, message = "Размер страницы не может превышать 100") int size
     );
 
     @Operation(

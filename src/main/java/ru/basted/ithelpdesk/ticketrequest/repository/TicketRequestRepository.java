@@ -3,6 +3,8 @@ package ru.basted.ithelpdesk.ticketrequest.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -18,13 +20,14 @@ public interface TicketRequestRepository extends JpaRepository<TicketRequest, Lo
             "decidedBy", "decidedBy.department"})
     Optional<TicketRequest> findById(Long id);
 
+    @Override
     @EntityGraph(attributePaths = {"ticket", "requester", "requester.department",
             "targetAssignee", "targetAssignee.department", "decidedBy", "decidedBy.department"})
-    List<TicketRequest> findAllByOrderByCreatedAtDesc();
+    Page<TicketRequest> findAll(Pageable pageable);
 
     @EntityGraph(attributePaths = {"ticket", "requester", "requester.department",
             "targetAssignee", "targetAssignee.department", "decidedBy", "decidedBy.department"})
-    List<TicketRequest> findAllByStatusOrderByCreatedAtDesc(TicketRequestStatus status);
+    Page<TicketRequest> findAllByStatus(TicketRequestStatus status, Pageable pageable);
 
     @EntityGraph(attributePaths = {"ticket", "requester", "requester.department",
             "targetAssignee", "targetAssignee.department", "decidedBy", "decidedBy.department"})
