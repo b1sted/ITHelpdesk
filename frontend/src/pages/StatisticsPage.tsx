@@ -118,7 +118,7 @@ export function StatisticsPage() {
 
   const handleDecide = async (
     requestId: number,
-    status: Exclude<TicketRequestStatus, 'PENDING'>,
+    status: Exclude<TicketRequestStatus, 'PENDING' | 'CANCELLED'>,
     comment?: string,
     targetAssigneeId?: number,
   ) => {

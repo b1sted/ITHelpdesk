@@ -12,7 +12,7 @@ interface TicketRequestListProps {
   showTicket?: boolean;
   onDecide?: (
     requestId: number,
-    status: Exclude<TicketRequestStatus, 'PENDING'>,
+    status: Exclude<TicketRequestStatus, 'PENDING' | 'CANCELLED'>,
     comment?: string,
     targetAssigneeId?: number,
   ) => Promise<void>;
@@ -27,6 +27,7 @@ const statusLabels: Record<TicketRequestStatus, { label: string; classes: string
   PENDING: { label: 'Ожидает решения', classes: 'bg-amber-100 text-amber-700' },
   APPROVED: { label: 'Одобрен', classes: 'bg-emerald-100 text-emerald-700' },
   REJECTED: { label: 'Отклонён', classes: 'bg-red-100 text-red-700' },
+  CANCELLED: { label: 'Отменён', classes: 'bg-slate-100 text-slate-600' },
 };
 
 export function TicketRequestList({
@@ -120,6 +121,11 @@ function RequestRow({
         <p className="mt-1 text-xs text-slate-400">
           Решение: {request.decidedBy.fullName}, {formatDateTime(request.decidedAt)}
           {request.decisionComment ? ` · ${request.decisionComment}` : ''}
+        </p>
+      )}
+      {request.status === 'CANCELLED' && request.decidedAt && (
+        <p className="mt-1 text-xs text-slate-400">
+          Отменён инициатором, {formatDateTime(request.decidedAt)}
         </p>
       )}
       {request.status === 'PENDING' && onDecide && (

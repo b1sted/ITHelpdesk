@@ -60,6 +60,7 @@ public interface TicketAPI {
               "closedAt": null,
               "extensionHours": 0,
               "deadlineExtensions": [],
+              "reopenings": [],
               "closure": null,
               "messages": [
                 {

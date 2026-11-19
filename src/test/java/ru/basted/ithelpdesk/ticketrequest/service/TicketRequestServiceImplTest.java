@@ -1,6 +1,7 @@
 package ru.basted.ithelpdesk.ticketrequest.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -208,6 +209,36 @@ class TicketRequestServiceImplTest {
                         10L, new TicketRequestDecisionRequest(TicketRequestStatus.PENDING, null, null)
                 )
         );
+    }
+
+    @Test
+    void requesterCanCancelPendingRequest() {
+        User agent = user(2L, UserRole.AGENT);
+        Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), agent);
+        TicketRequest request = request(TicketRequestType.RELEASE, agent, null, ticket);
+
+        when(repository.findById(10L)).thenReturn(Optional.of(request));
+        when(currentUser.get()).thenReturn(agent);
+
+        var response = service.cancel(10L);
+
+        assertEquals(TicketRequestStatus.CANCELLED, response.status());
+        assertEquals(TicketRequestStatus.CANCELLED, request.getStatus());
+        assertNotNull(request.getDecidedAt());
+    }
+
+    @Test
+    void foreignAgentCannotCancelPendingRequest() {
+        User requester = user(2L, UserRole.AGENT);
+        User ticketOuter = user(3L, UserRole.AGENT);
+        Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), requester);
+        TicketRequest request = request(TicketRequestType.RELEASE, requester, null, ticket);
+
+        when(repository.findById(10L)).thenReturn(Optional.of(request));
+        when(currentUser.get()).thenReturn(ticketOuter);
+
+        assertThrows(ConflictException.class, () -> service.cancel(10L));
+        assertEquals(TicketRequestStatus.PENDING, request.getStatus());
     }
 
     @Test

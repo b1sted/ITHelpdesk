@@ -11,6 +11,7 @@ import {
 } from '../api/ticketsApi';
 import { getAgents } from '../api/adminApi';
 import {
+  cancelTicketRequest,
   createTicketRequest,
   decideTicketRequest,
   getTicketRequests,
@@ -228,7 +229,7 @@ export function TicketDetailPage() {
 
   const handleDecide = async (
     requestId: number,
-    status: Exclude<TicketRequestStatus, 'PENDING'>,
+    status: Exclude<TicketRequestStatus, 'PENDING' | 'CANCELLED'>,
     comment?: string,
     targetAssigneeId?: number,
   ) => {
@@ -238,6 +239,19 @@ export function TicketDetailPage() {
       await refresh();
     } catch (err: unknown) {
       setActionError(getErrorMessage(err, 'Не удалось сохранить решение по запросу'));
+    }
+  };
+
+  const handleCancelRequest = async (requestId: number) => {
+    if (!window.confirm('Отменить запрос руководителю?')) {
+      return;
+    }
+    setActionError('');
+    try {
+      await cancelTicketRequest(requestId);
+      await refresh();
+    } catch (err: unknown) {
+      setActionError(getErrorMessage(err, 'Не удалось отменить запрос'));
     }
   };
 
@@ -256,15 +270,18 @@ export function TicketDetailPage() {
       (isAssignee && ['IN_PROGRESS', 'WAITING_USER', 'ANSWERED'].includes(ticket.status)));
   const canAuthorWork = isAuthor && !isAdmin && ticket.status === 'RESOLVED';
   const isClosed = ticket.status === 'CLOSED';
+  const isResolved = ticket.status === 'RESOLVED';
   const canMessage =
-    !isClosed && !isAdmin && !isManager && (isAgent ? isAssignee : isAuthor);
+    !isClosed && !isResolved && !isAdmin && !isManager && (isAgent ? isAssignee : isAuthor);
   const messageHint = isAdmin
     ? 'Администратор может только просматривать заявки и переписку.'
     : isManager
       ? 'Руководитель может просматривать заявки и принимать решения по запросам.'
-      : isAgent && !isAssignee && !isClosed
-        ? 'Писать сообщения может только специалист, взявший заявку в работу.'
-        : undefined;
+      : isResolved
+        ? 'Решённая заявка доступна только для чтения: верните её на доработку, чтобы продолжить переписку.'
+        : isAgent && !isAssignee && !isClosed
+          ? 'Писать сообщения может только специалист, взявший заявку в работу.'
+          : undefined;
   const showPendingDecision = (isManager || isAdmin) && pendingRequests.length > 0;
   const showDueInDetails = canSeeOverdue && !canExtendDeadline;
 
@@ -352,10 +369,19 @@ export function TicketDetailPage() {
               {isAssignee && isActive && (
                 <div className="mt-4 border-t border-slate-100 pt-4">
                   {pendingRequest ? (
-                    <p className="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-700">
-                      <Clock className="mt-0.5 h-4 w-4 shrink-0" />
-                      Запрос отправлен и ожидает решения руководителя.
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-700">
+                      <Clock className="h-4 w-4 shrink-0" />
+                      <span>Запрос отправлен и ожидает решения руководителя.</span>
+                      {pendingRequest.requester.id === user?.id && (
+                        <button
+                          type="button"
+                          onClick={() => handleCancelRequest(pendingRequest.id)}
+                          className="ml-auto rounded-md border border-amber-300 px-2 py-1 text-xs font-medium text-amber-800 transition hover:bg-amber-100"
+                        >
+                          Отменить запрос
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <div className="flex flex-wrap items-center gap-3">
                       <button
@@ -421,6 +447,7 @@ export function TicketDetailPage() {
           <TicketHistory
             requests={requests}
             extensions={canSeeOverdue ? ticket.deadlineExtensions : []}
+            reopenings={ticket.reopenings}
             closure={ticket.closure}
           />
         </main>

@@ -18,6 +18,13 @@ export interface TicketDeadlineExtensionResponse {
   createdBy: UserSummary;
 }
 
+export interface TicketReopeningResponse {
+  id: number;
+  reason: string;
+  createdAt: string;
+  reopenedBy: UserSummary;
+}
+
 export interface TicketClosureResponse {
   id: number;
   reason: string;
@@ -40,6 +47,7 @@ export interface TicketResponse {
   closedAt: string | null;
   extensionHours: number;
   deadlineExtensions: TicketDeadlineExtensionResponse[];
+  reopenings: TicketReopeningResponse[];
   messages: MessageResponse[];
   closure: TicketClosureResponse | null;
 }
@@ -66,7 +74,7 @@ export interface CategoryResponse {
 }
 
 export type TicketRequestType = 'RELEASE' | 'REASSIGN';
-export type TicketRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type TicketRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
 
 export interface TicketRequestResponse {
   id: number;
@@ -89,7 +97,7 @@ export interface TicketRequestCreateRequest {
 }
 
 export interface TicketRequestDecisionRequest {
-  status: Exclude<TicketRequestStatus, 'PENDING'>;
+  status: Exclude<TicketRequestStatus, 'PENDING' | 'CANCELLED'>;
   comment?: string;
   targetAssigneeId?: number;
 }

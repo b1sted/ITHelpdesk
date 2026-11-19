@@ -182,4 +182,32 @@ public interface TicketRequestAPI {
 
             @Valid @RequestBody TicketRequestDecisionRequest decision
     );
+
+    @Operation(
+            summary = "Отменить свой запрос",
+            description = "Специалист отменяет созданный им запрос, пока руководитель не принял решение. "
+                    + "Отменённый запрос остаётся в истории"
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Запрос отменён",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = TicketRequestResponse.class),
+                            examples = @ExampleObject(value = REQUEST_JSON))),
+            @ApiResponse(responseCode = "404",
+                    description = "Запрос не найден или ресурс скрыт",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiError.class),
+                            examples = @ExampleObject(value = ERROR_404_GENERIC_JSON))),
+            @ApiResponse(responseCode = "409", description = "Запрос уже рассмотрен или создан другим специалистом",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiError.class),
+                            examples = @ExampleObject(value = ERROR_409_DECISION_JSON)))
+    })
+    @PatchMapping("/requests/{id}/cancel")
+    @PreAuthorize("hasRole('AGENT')")
+    ResponseEntity<TicketRequestResponse> cancel(
+            @Parameter(description = "Уникальный идентификатор запроса", required = true, example = "1")
+            @PathVariable("id")
+            @Min(value = 1, message = "Идентификатор должен быть положительным") Long id
+    );
 }

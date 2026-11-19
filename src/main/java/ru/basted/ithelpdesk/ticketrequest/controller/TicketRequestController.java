@@ -48,4 +48,9 @@ public class TicketRequestController implements TicketRequestAPI {
     ) {
         return ResponseEntity.ok(service.decide(id, decision));
     }
+
+    @Override
+    public ResponseEntity<TicketRequestResponse> cancel(Long id) {
+        return ResponseEntity.ok(service.cancel(id));
+    }
 }

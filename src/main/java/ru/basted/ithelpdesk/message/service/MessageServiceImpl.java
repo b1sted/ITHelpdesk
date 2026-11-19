@@ -45,8 +45,11 @@ public class MessageServiceImpl implements MessageService {
     public MessageResponse addMessage(Long ticketId, MessageCreateRequest createRequest) {
         Ticket ticket = findTicket(ticketId);
 
-        if (ticket.getStatus() == TicketStatus.CLOSED) {
-            throw new ConflictException("Нельзя добавлять сообщения к закрытой заявке");
+        if (ticket.getStatus() == TicketStatus.CLOSED
+                || ticket.getStatus() == TicketStatus.RESOLVED) {
+            throw new ConflictException(
+                    "Нельзя добавлять сообщения к закрытой или решённой заявке"
+            );
         }
 
         User author = currentUser.get();
