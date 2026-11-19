@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Ticket, TriangleAlert } from 'lucide-react';
+import { BarChart3, ChevronLeft, ChevronRight, Ticket, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getErrorMessage } from '../api/errorMessage';
 import {
@@ -34,6 +34,9 @@ export function StatisticsPage() {
   const [periodLoading, setPeriodLoading] = useState(true);
   const [periodError, setPeriodError] = useState('');
   const [requestStatus, setRequestStatus] = useState<TicketRequestStatus | 'ALL'>('PENDING');
+  const [requestsPage, setRequestsPage] = useState(0);
+  const [requestsTotalPages, setRequestsTotalPages] = useState(0);
+  const [requestsTotalElements, setRequestsTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [requestsLoading, setRequestsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -60,14 +63,20 @@ export function StatisticsPage() {
 
   const loadRequests = useCallback(() => {
     setRequestsLoading(true);
-    return getTicketRequestsByStatus(requestStatus === 'ALL' ? undefined : requestStatus)
-      .then((requestList) => {
+    return getTicketRequestsByStatus(
+      requestStatus === 'ALL' ? undefined : requestStatus,
+      requestsPage,
+      20,
+    )
+      .then((pageData) => {
         setRequestError('');
-        setRequests(requestList);
+        setRequests(pageData.content);
+        setRequestsTotalPages(pageData.totalPages);
+        setRequestsTotalElements(pageData.totalElements);
       })
       .catch(() => setRequestError('Не удалось загрузить запросы'))
       .finally(() => setRequestsLoading(false));
-  }, [requestStatus]);
+  }, [requestStatus, requestsPage]);
 
   useEffect(() => {
     void loadOverview();
@@ -336,7 +345,10 @@ export function StatisticsPage() {
               </h2>
               <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
                 <button
-                  onClick={() => setRequestStatus('PENDING')}
+                  onClick={() => {
+                    setRequestStatus('PENDING');
+                    setRequestsPage(0);
+                  }}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                     requestStatus === 'PENDING'
                       ? 'bg-white text-slate-800 shadow'
@@ -346,7 +358,10 @@ export function StatisticsPage() {
                   Ожидают решения
                 </button>
                 <button
-                  onClick={() => setRequestStatus('ALL')}
+                  onClick={() => {
+                    setRequestStatus('ALL');
+                    setRequestsPage(0);
+                  }}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                     requestStatus === 'ALL'
                       ? 'bg-white text-slate-800 shadow'
@@ -375,6 +390,35 @@ export function StatisticsPage() {
                   showTicket
                   onDecide={handleDecide}
                 />
+              </div>
+            )}
+
+            {!requestsLoading && requestsTotalElements > 0 && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
+                <span>
+                  Страница {requestsPage + 1} из {Math.max(requestsTotalPages, 1)} · всего{' '}
+                  {requestsTotalElements}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRequestsPage((current) => Math.max(current - 1, 0))}
+                    disabled={requestsPage <= 0}
+                    className="flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    Назад
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRequestsPage((current) => current + 1)}
+                    disabled={requestsPage + 1 >= requestsTotalPages}
+                    className="flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Вперёд
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             )}
           </section>

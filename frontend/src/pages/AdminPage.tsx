@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, Building2, Tags, Plus, Pencil, Ticket, Lock, Unlock, Trash2 } from 'lucide-react';
+import { Users, Building2, Tags, Plus, Pencil, Ticket, Lock, Unlock, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   createCategory,
   createDepartment,
@@ -111,18 +111,23 @@ function UsersTab({ onError }: { onError: (e: string) => void }) {
   const [departments, setDepartments] = useState<DepartmentResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<UserEditState | null>(null);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
 
   const load = useCallback(() => {
     setLoading(true);
-    Promise.all([getUsers(), getDepartments()])
+    Promise.all([getUsers(page, 20), getDepartments()])
       .then(([u, d]) => {
         onError('');
-        setUsers(u);
+        setUsers(u.content);
+        setTotalPages(u.totalPages);
+        setTotalElements(u.totalElements);
         setDepartments(d);
       })
       .catch(() => onError('Не удалось загрузить пользователей'))
       .finally(() => setLoading(false));
-  }, [onError]);
+  }, [onError, page]);
 
   useEffect(load, [load]);
 
@@ -388,6 +393,34 @@ function UsersTab({ onError }: { onError: (e: string) => void }) {
             })}
           </tbody>
         </table>
+      )}
+
+      {!loading && totalElements > 0 && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
+          <span>
+            Страница {page + 1} из {Math.max(totalPages, 1)} · всего {totalElements}
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.max(current - 1, 0))}
+              disabled={page <= 0}
+              className="flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Назад
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage((current) => current + 1)}
+              disabled={page + 1 >= totalPages}
+              className="flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Вперёд
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

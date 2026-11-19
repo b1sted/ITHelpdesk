@@ -1,22 +1,31 @@
 import { client } from './client';
+import type { PageResponse } from '../types/page';
 import type {
   MessageResponse,
   TicketCreateRequest,
   TicketDeadlineExtensionRequest,
   TicketResponse,
+  TicketScope,
   TicketStatus,
   TicketStatusChangeRequest,
 } from '../types/ticket';
+
+export interface TicketListParams {
+  status?: TicketStatus;
+  scope?: TicketScope;
+  page?: number;
+  size?: number;
+}
 
 export async function createTicket(data: TicketCreateRequest): Promise<TicketResponse> {
   const response = await client.post<TicketResponse>('/tickets', data);
   return response.data;
 }
 
-export async function getTickets(status?: TicketStatus): Promise<TicketResponse[]> {
-  const response = await client.get<TicketResponse[]>('/tickets', {
-    params: status ? { status } : {},
-  });
+export async function getTickets(
+  params: TicketListParams = {},
+): Promise<PageResponse<TicketResponse>> {
+  const response = await client.get<PageResponse<TicketResponse>>('/tickets', { params });
   return response.data;
 }
 

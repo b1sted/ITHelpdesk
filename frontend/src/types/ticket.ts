@@ -1,6 +1,7 @@
 import type { UserSummary } from './user';
 
 export type TicketStatus = 'NEW' | 'IN_PROGRESS' | 'WAITING_USER' | 'ANSWERED' | 'RESOLVED' | 'CLOSED';
+export type TicketScope = 'ALL' | 'ACTIVE' | 'ARCHIVE';
 
 export interface MessageResponse {
   id: number;
