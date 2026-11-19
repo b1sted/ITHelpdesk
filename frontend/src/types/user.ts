@@ -12,6 +12,7 @@ export interface UserResponse {
   fullName: string;
   email: string;
   role: UserRole;
+  enabled: boolean;
   departmentName: string;
   ticketLimit: number | null;
   timeLimitHours: number | null;
@@ -34,7 +35,13 @@ export interface UserUpdateRequest {
   fullName?: string;
   email?: string;
   role?: UserRole;
+  enabled?: boolean;
   departmentId?: number;
+}
+
+export interface UserPasswordChangeRequest {
+  currentPassword: string;
+  newPassword: string;
 }
 
 export interface DepartmentResponse {
