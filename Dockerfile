@@ -29,6 +29,6 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ENV SPRING_PROFILES_ACTIVE=prod
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-    CMD wget -q --spider http://127.0.0.1:8080/v3/api-docs || exit 1
+    CMD wget -q --spider http://127.0.0.1:8080/api/v1/health || exit 1
 
 ENTRYPOINT ["java", "-jar", "app.jar"]
