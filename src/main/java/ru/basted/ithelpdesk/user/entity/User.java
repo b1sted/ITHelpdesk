@@ -35,6 +35,12 @@ public class User extends BaseEntity {
     @Column(name = "time_limit_hours", nullable = false)
     private Integer timeLimitHours = 24;
 
+    @Column(name = "enabled", nullable = false)
+    private boolean enabled = true;
+
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "department_id", nullable = false,
             foreignKey = @ForeignKey(name = "fk_users_department_id"))
@@ -86,6 +92,22 @@ public class User extends BaseEntity {
 
     public void setTimeLimitHours(Integer timeLimitHours) {
         this.timeLimitHours = timeLimitHours;
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(int tokenVersion) {
+        this.tokenVersion = tokenVersion;
     }
 
     public Department getDepartment() {
