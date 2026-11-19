@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,6 +48,7 @@ import ru.basted.ithelpdesk.ticketrequest.entity.TicketRequestType;
 import ru.basted.ithelpdesk.ticketrequest.repository.TicketRequestRepository;
 import ru.basted.ithelpdesk.user.entity.User;
 import ru.basted.ithelpdesk.user.entity.UserRole;
+import ru.basted.ithelpdesk.user.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
 class TicketServiceImplTest {
@@ -66,15 +68,19 @@ class TicketServiceImplTest {
     private MessageService messageService;
     @Mock
     private CurrentUser currentUser;
+    @Mock
+    private UserRepository userRepository;
 
     private TicketServiceImpl service;
 
     @BeforeEach
     void setUp() {
+        lenient().when(userRepository.lockById(any()))
+                .thenAnswer(invocation -> Optional.of(invocation.getArgument(0)));
         service = new TicketServiceImpl(
                 repository, extensionRepository, closureRepository, ticketRequestRepository,
                 mapper, categoryRepository, messageService, currentUser,
-                new AgentCapacityPolicy(repository), 24
+                new AgentCapacityPolicy(repository, userRepository), 24
         );
     }
 
@@ -240,6 +246,7 @@ class TicketServiceImplTest {
 
         assertEquals(TicketStatus.IN_PROGRESS, response.status());
         assertEquals(2L, response.assignee().id());
+        verify(userRepository).lockById(2L);
     }
 
     @Test

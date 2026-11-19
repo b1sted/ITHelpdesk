@@ -129,6 +129,7 @@ public class TicketServiceImpl implements TicketService {
     @Transactional
     public TicketResponse assignTicket(Long id) {
         User agent = currentUser.get();
+        capacityPolicy.lockAgent(agent.getId());
         int limit = capacityPolicy.resolveLimit(agent);
 
         int claimed = repository.claimIfCapacityAvailable(id, agent.getId(), limit);

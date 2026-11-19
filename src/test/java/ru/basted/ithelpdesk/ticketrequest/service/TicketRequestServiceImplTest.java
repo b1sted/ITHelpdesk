@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import ru.basted.ithelpdesk.category.entity.Category;
 import ru.basted.ithelpdesk.core.exception.BadRequestException;
@@ -77,7 +78,7 @@ class TicketRequestServiceImplTest {
             request.setReason(dto.reason());
             return request;
         });
-        when(repository.save(any(TicketRequest.class))).thenAnswer(invocation -> {
+        when(repository.saveAndFlush(any(TicketRequest.class))).thenAnswer(invocation -> {
             TicketRequest request = invocation.getArgument(0);
             setId(request, 10L);
             return request;
@@ -124,6 +125,35 @@ class TicketRequestServiceImplTest {
         assertEquals(TicketStatus.IN_PROGRESS, ticket.getStatus());
         assertEquals(3L, ticket.getAssignee().getId());
         verify(capacityPolicy).checkCanAssign(target);
+    }
+
+    @Test
+    void duplicatePendingRequestIsRejectedByDatabaseConstraint() {
+        User agent = user(2L, UserRole.AGENT);
+        Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), agent);
+
+        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticket));
+        when(currentUser.get()).thenReturn(agent);
+        when(repository.existsByTicketIdAndStatus(1L, TicketRequestStatus.PENDING)).thenReturn(false);
+        when(mapper.toEntity(any(TicketRequestCreateRequest.class))).thenAnswer(invocation -> {
+            TicketRequestCreateRequest dto = invocation.getArgument(0);
+            TicketRequest request = new TicketRequest();
+            request.setType(dto.type());
+            request.setReason(dto.reason());
+            return request;
+        });
+        when(repository.saveAndFlush(any(TicketRequest.class)))
+                .thenThrow(new DataIntegrityViolationException("ux_ticket_requests_one_pending"));
+
+        assertThrows(
+                ConflictException.class,
+                () -> service.createRequest(
+                        1L,
+                        new TicketRequestCreateRequest(
+                                TicketRequestType.RELEASE, "Нужна помощь", null
+                        )
+                )
+        );
     }
 
     @Test

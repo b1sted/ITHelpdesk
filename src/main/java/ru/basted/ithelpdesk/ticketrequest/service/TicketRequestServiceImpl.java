@@ -3,6 +3,7 @@ package ru.basted.ithelpdesk.ticketrequest.service;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -91,7 +92,13 @@ public class TicketRequestServiceImpl implements TicketRequestService {
         ticketRequest.setRequester(requester);
         ticketRequest.setTargetAssignee(target);
 
-        return toResponse(repository.save(ticketRequest));
+        try {
+            return toResponse(repository.saveAndFlush(ticketRequest));
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException(
+                    "По заявке уже есть запрос, ожидающий решения руководителя"
+            );
+        }
     }
 
     @Override
@@ -167,6 +174,7 @@ public class TicketRequestServiceImpl implements TicketRequestService {
             ticket.setStatus(TicketStatus.NEW);
         } else {
             User target = resolveTargetAssignee(request, decision);
+            capacityPolicy.lockAgent(target.getId());
             capacityPolicy.checkCanAssign(target);
             ticket.setAssignee(target);
             ticket.setStatus(TicketStatus.IN_PROGRESS);
