@@ -513,7 +513,7 @@ export interface TicketResponse {
 * **Secrets:** `SECRETS_STRICT=true` (enabled by the `prod` profile) forbids the development JWT secret and the development admin password. Set `JWT_SECRET` (at least 32 bytes) and `ADMIN_PASSWORD` in every non-development environment.
 * **Overdue threshold:** `TICKET_OVERDUE_HOURS` (default `24`, property `app.ticket.overdue-hours`) is the fallback when an assigned agent has no personal time limit; managers can set per-agent limits in the statistics screen.
 * **Auto-close scheduler:** `TICKET_AUTO_CLOSE_CHECK_MS` (default `3600000`, property `app.ticket.auto-close-check-ms`) controls how often `SYSTEM_DAEMON` checks for `RESOLVED` tickets to close.
-* **Run test suite:** `./gradlew test`
+* **Run test suite:** `./gradlew test` — unit tests plus PostgreSQL integration tests. The integration test (`BackendIntegrationTest`) uses Testcontainers and requires a running Docker daemon; it starts a temporary `postgres:16-alpine`, applies Flyway migrations, validates the Hibernate schema and exercises the security chain, pagination, reopen history, unique PENDING constraint, auto-close and capacity locking.
 * **Build backend archive:** `./gradlew build -x test`
 * **Run frontend dev server:** `cd frontend && npm run dev`
 * **Build frontend for production:** `cd frontend && npm run build`
@@ -535,7 +535,7 @@ These rules apply to every task unless the user explicitly says otherwise.
 * On a merge conflict do not resolve it blindly: stop and show the conflict.
 
 ### 10.2. Verification Before Committing and Merging
-* **Backend:** `./gradlew test` and `./gradlew build -x test` must pass. If API behavior changed, start the application (section 9) and call the affected endpoints for real: both the success path and the error path (status code and Russian message).
+* **Backend:** `./gradlew test` and `./gradlew build -x test` must pass. `./gradlew test` includes PostgreSQL integration tests that start a Testcontainers database, so Docker must be available. If API behavior changed, start the application (section 9) and call the affected endpoints for real: both the success path and the error path (status code and Russian message).
 * **Frontend:** run the lint, type-check, test (if present) and build commands from `frontend/package.json`. If DTOs, response codes, error texts or the API contract changed, update frontend types and code (section 8.3) and check the affected screens against the local backend.
 * If the UI cannot be checked visually, do not claim it was verified: state that it was checked by build, types and API calls, and list what the user should check manually.
 * If a check fails, do not commit or merge: fix the cause, or stop and explain.
