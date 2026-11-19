@@ -46,9 +46,20 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     long countByAssigneeIdAndStatusIn(Long assigneeId, Collection<TicketStatus> statuses);
 
-    List<Ticket> findAllByStatusAndResolvedAtLessThanEqualOrderByCreatedAtDesc(
-            TicketStatus status,
-            LocalDateTime resolvedAt
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Ticket t
+            SET t.status = :closedStatus,
+                t.closedAt = :now,
+                t.version = t.version + 1
+            WHERE t.status = :resolvedStatus
+              AND t.resolvedAt <= :cutoff
+            """)
+    int closeResolvedBefore(
+            @Param("resolvedStatus") TicketStatus resolvedStatus,
+            @Param("closedStatus") TicketStatus closedStatus,
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("now") LocalDateTime now
     );
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

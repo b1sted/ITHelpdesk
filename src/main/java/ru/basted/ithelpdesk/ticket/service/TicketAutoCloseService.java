@@ -1,14 +1,12 @@
 package ru.basted.ithelpdesk.ticket.service;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ru.basted.ithelpdesk.settings.service.SettingsService;
-import ru.basted.ithelpdesk.ticket.entity.Ticket;
 import ru.basted.ithelpdesk.ticket.entity.TicketStatus;
 import ru.basted.ithelpdesk.ticket.repository.TicketRepository;
 
@@ -38,14 +36,8 @@ public class TicketAutoCloseService {
 
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime cutoff = now.minusHours(autoCloseHours);
-        List<Ticket> resolved =
-                ticketRepository.findAllByStatusAndResolvedAtLessThanEqualOrderByCreatedAtDesc(
-                        TicketStatus.RESOLVED, cutoff
-                );
-
-        for (Ticket ticket : resolved) {
-            ticket.setStatus(TicketStatus.CLOSED);
-            ticket.setClosedAt(now);
-        }
+        ticketRepository.closeResolvedBefore(
+                TicketStatus.RESOLVED, TicketStatus.CLOSED, cutoff, now
+        );
     }
 }

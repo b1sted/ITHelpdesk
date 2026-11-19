@@ -1,14 +1,11 @@
 package ru.basted.ithelpdesk.ticket.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.any;import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,7 +14,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import ru.basted.ithelpdesk.settings.service.SettingsService;
-import ru.basted.ithelpdesk.ticket.entity.Ticket;
 import ru.basted.ithelpdesk.ticket.entity.TicketStatus;
 import ru.basted.ithelpdesk.ticket.repository.TicketRepository;
 
@@ -37,18 +33,22 @@ class TicketAutoCloseServiceTest {
 
     @Test
     void closesResolvedTicketsPastDeadline() {
-        Ticket expired = ticket(LocalDateTime.now().minusHours(30));
         when(settingsService.getAutoCloseResolvedHours()).thenReturn(24);
-        when(ticketRepository.findAllByStatusAndResolvedAtLessThanEqualOrderByCreatedAtDesc(
-                org.mockito.ArgumentMatchers.eq(TicketStatus.RESOLVED),
-                org.mockito.ArgumentMatchers.any(LocalDateTime.class)
-        )).thenReturn(List.of(expired));
+        when(ticketRepository.closeResolvedBefore(
+                eq(TicketStatus.RESOLVED),
+                eq(TicketStatus.CLOSED),
+                any(LocalDateTime.class),
+                any(LocalDateTime.class)
+        )).thenReturn(3);
 
         service.closeResolvedTickets();
 
-        assertEquals(TicketStatus.CLOSED, expired.getStatus());
-        assertNotNull(expired.getClosedAt());
-        verify(ticketRepository, never()).save(org.mockito.ArgumentMatchers.any(Ticket.class));
+        verify(ticketRepository).closeResolvedBefore(
+                eq(TicketStatus.RESOLVED),
+                eq(TicketStatus.CLOSED),
+                any(LocalDateTime.class),
+                any(LocalDateTime.class)
+        );
     }
 
     @Test
@@ -58,15 +58,5 @@ class TicketAutoCloseServiceTest {
         service.closeResolvedTickets();
 
         verifyNoInteractions(ticketRepository);
-    }
-
-    private Ticket ticket(LocalDateTime resolvedAt) {
-        Ticket ticket = new Ticket();
-        ticket.setTitle("Заявка");
-        ticket.setDescription("Описание");
-        ticket.setStatus(TicketStatus.RESOLVED);
-        ticket.setCreatedAt(resolvedAt.minusHours(1));
-        ticket.setResolvedAt(resolvedAt);
-        return ticket;
     }
 }
