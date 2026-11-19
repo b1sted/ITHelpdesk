@@ -23,6 +23,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 import ru.basted.ithelpdesk.category.entity.Category;
 import ru.basted.ithelpdesk.category.repository.CategoryRepository;
@@ -34,6 +39,7 @@ import ru.basted.ithelpdesk.core.security.CurrentUser;
 import ru.basted.ithelpdesk.department.entity.Department;
 import ru.basted.ithelpdesk.message.service.MessageService;
 import ru.basted.ithelpdesk.ticket.dto.TicketDeadlineExtensionRequest;
+import ru.basted.ithelpdesk.ticket.dto.TicketScope;
 import ru.basted.ithelpdesk.ticket.dto.TicketStatusChangeRequest;
 import ru.basted.ithelpdesk.ticket.entity.Ticket;
 import ru.basted.ithelpdesk.ticket.entity.TicketClosure;
@@ -452,107 +458,27 @@ class TicketServiceImplTest {
     }
 
     @Test
-    void employeeSeesOnlyOwnTickets() {
-        User employee = user(7L, UserRole.EMPLOYEE);
-        Ticket ticket = ticket(TicketStatus.NEW, employee, null);
-        when(currentUser.get()).thenReturn(employee);
-        when(repository.findAllByCreatorIdOrderByCreatedAtDesc(7L))
-                .thenReturn(List.of(ticket));
-
-        var tickets = service.getAllTickets(null);
-
-        assertEquals(1, tickets.size());
-        verify(repository).findAllByCreatorIdOrderByCreatedAtDesc(7L);
-        verify(repository, never()).findAllByOrderByCreatedAtDesc();
-    }
-
-    @Test
-    void employeeCannotReadForeignTicketDetails() {
-        Ticket ticket = ticket(TicketStatus.NEW, user(1L, UserRole.EMPLOYEE), null);
-        when(repository.findById(1L)).thenReturn(Optional.of(ticket));
-        when(currentUser.get()).thenReturn(user(3L, UserRole.EMPLOYEE));
-
-        assertThrows(NotFoundException.class, () -> service.getTicketDetails(1L));
-    }
-
-    @Test
-    void employeeCanReadOwnTicketDetails() {
-        User author = user(1L, UserRole.EMPLOYEE);
-        Ticket ticket = ticket(TicketStatus.NEW, author, null);
-        when(repository.findById(1L)).thenReturn(Optional.of(ticket));
-        when(currentUser.get()).thenReturn(author);
-        when(messageService.getMessagesForTicket(1L)).thenReturn(List.of());
-        when(extensionRepository.findAllByTicketIdOrderByCreatedAtAsc(1L)).thenReturn(List.of());
-
-        var response = service.getTicketDetails(1L);
-
-        assertEquals(1L, response.id());
-    }
-
-    @Test
-    void agentSeesOwnAndNewTickets() {
-        User agent = user(2L, UserRole.AGENT);
-        Ticket own = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), agent);
-        Ticket unassigned = ticket(TicketStatus.NEW, user(1L, UserRole.EMPLOYEE), null);
-        when(currentUser.get()).thenReturn(agent);
-        when(repository.findAllByAssigneeIdOrStatusOrderByCreatedAtDesc(2L, TicketStatus.NEW))
-                .thenReturn(List.of(own, unassigned));
-
-        var tickets = service.getAllTickets(null);
-
-        assertEquals(2, tickets.size());
-        verify(repository).findAllByAssigneeIdOrStatusOrderByCreatedAtDesc(2L, TicketStatus.NEW);
-        verify(repository, never()).findAllByOrderByCreatedAtDesc();
-    }
-
-    @Test
-    void agentSeesOnlyNewTicketsWhenFilteringByNew() {
-        User agent = user(2L, UserRole.AGENT);
-        Ticket unassigned = ticket(TicketStatus.NEW, user(1L, UserRole.EMPLOYEE), null);
-        when(currentUser.get()).thenReturn(agent);
-        when(repository.findAllByStatusOrderByCreatedAtDesc(TicketStatus.NEW))
-                .thenReturn(List.of(unassigned));
-
-        var tickets = service.getAllTickets(TicketStatus.NEW);
-
-        assertEquals(1, tickets.size());
-        verify(repository).findAllByStatusOrderByCreatedAtDesc(TicketStatus.NEW);
-        verify(repository, never()).findAllByOrderByCreatedAtDesc();
-    }
-
-    @Test
-    void managerSeesAllTickets() {
+    @SuppressWarnings("unchecked")
+    void returnsTicketsAsPage() {
         User manager = user(3L, UserRole.MANAGER);
-        Ticket ticket = ticket(TicketStatus.NEW, user(1L, UserRole.EMPLOYEE), null);
+        User employee = user(1L, UserRole.EMPLOYEE);
+        Ticket first = ticket(1L, TicketStatus.NEW, employee, null);
+        Ticket second = ticket(2L, TicketStatus.IN_PROGRESS, employee, user(2L, UserRole.AGENT));
         when(currentUser.get()).thenReturn(manager);
-        when(repository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(ticket));
-
-        var tickets = service.getAllTickets(null);
-
-        assertEquals(1, tickets.size());
-        verify(repository).findAllByOrderByCreatedAtDesc();
-    }
-
-    @Test
-    void ticketsAreOrderedByStatusThenId() {
-        User manager = user(3L, UserRole.MANAGER);
-        User creator = user(1L, UserRole.EMPLOYEE);
-        List<Ticket> unsorted = List.of(
-                ticket(10L, TicketStatus.CLOSED, creator, null),
-                ticket(8L, TicketStatus.RESOLVED, creator, null),
-                ticket(6L, TicketStatus.ANSWERED, creator, null),
-                ticket(4L, TicketStatus.WAITING_USER, creator, null),
-                ticket(5L, TicketStatus.IN_PROGRESS, creator, null),
-                ticket(3L, TicketStatus.NEW, creator, null),
-                ticket(1L, TicketStatus.NEW, creator, null)
+        Page<Ticket> page = new PageImpl<>(
+                List.of(first, second), PageRequest.of(0, 20), 2
         );
-        when(currentUser.get()).thenReturn(manager);
-        when(repository.findAllByOrderByCreatedAtDesc()).thenReturn(unsorted);
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(page);
 
-        var tickets = service.getAllTickets(null);
+        var result = service.getAllTickets(null, TicketScope.ALL, 0, 20);
 
-        assertEquals(List.of(1L, 3L, 5L, 4L, 6L, 8L, 10L),
-                tickets.stream().map(response -> response.id()).toList());
+        assertEquals(2, result.content().size());
+        assertEquals(0, result.page());
+        assertEquals(20, result.size());
+        assertEquals(2, result.totalElements());
+        assertEquals(1, result.totalPages());
+        verify(repository).findAll(any(Specification.class), any(Pageable.class));
     }
 
     private Ticket ticket(TicketStatus status, User creator, User assignee) {

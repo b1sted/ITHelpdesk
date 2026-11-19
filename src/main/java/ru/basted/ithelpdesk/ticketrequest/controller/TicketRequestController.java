@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import ru.basted.ithelpdesk.core.dto.PageResponse;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestCreateRequest;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestDecisionRequest;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestResponse;
@@ -37,8 +38,12 @@ public class TicketRequestController implements TicketRequestAPI {
     }
 
     @Override
-    public ResponseEntity<List<TicketRequestResponse>> getRequests(TicketRequestStatus status) {
-        return ResponseEntity.ok(service.getRequests(status));
+    public ResponseEntity<PageResponse<TicketRequestResponse>> getRequests(
+            TicketRequestStatus status,
+            int page,
+            int size
+    ) {
+        return ResponseEntity.ok(service.getRequests(status, page, size));
     }
 
     @Override

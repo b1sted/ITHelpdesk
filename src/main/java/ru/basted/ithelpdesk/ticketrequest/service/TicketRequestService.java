@@ -2,6 +2,7 @@ package ru.basted.ithelpdesk.ticketrequest.service;
 
 import java.util.List;
 
+import ru.basted.ithelpdesk.core.dto.PageResponse;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestCreateRequest;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestDecisionRequest;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestResponse;
@@ -12,7 +13,11 @@ public interface TicketRequestService {
 
     List<TicketRequestResponse> getTicketRequests(Long ticketId);
 
-    List<TicketRequestResponse> getRequests(TicketRequestStatus status);
+    PageResponse<TicketRequestResponse> getRequests(
+            TicketRequestStatus status,
+            int page,
+            int size
+    );
 
     TicketRequestResponse decide(Long requestId, TicketRequestDecisionRequest decision);
 

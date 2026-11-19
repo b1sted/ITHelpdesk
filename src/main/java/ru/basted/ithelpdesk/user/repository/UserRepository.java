@@ -3,6 +3,8 @@ package ru.basted.ithelpdesk.user.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -22,6 +24,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query(value = "SELECT id FROM users WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<Long> lockById(@Param("id") Long id);
+
+    @Override
+    @EntityGraph(attributePaths = "department")
+    Page<User> findAll(Pageable pageable);
 
     @EntityGraph(attributePaths = "department")
     List<User> findAllByOrderByIdAsc();

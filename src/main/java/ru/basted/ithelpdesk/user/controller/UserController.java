@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import ru.basted.ithelpdesk.core.dto.PageResponse;
 import ru.basted.ithelpdesk.user.dto.UserCreateRequest;
 import ru.basted.ithelpdesk.user.dto.UserLimitsRequest;
 import ru.basted.ithelpdesk.user.dto.UserPasswordChangeRequest;
@@ -24,8 +25,8 @@ public class UserController implements UserAPI {
     }
 
     @Override
-    public ResponseEntity<List<UserResponse>> getAllUsers() {
-        return ResponseEntity.ok(service.getAllUsers());
+    public ResponseEntity<PageResponse<UserResponse>> getAllUsers(int page, int size) {
+        return ResponseEntity.ok(service.getAllUsers(page, size));
     }
 
     @Override

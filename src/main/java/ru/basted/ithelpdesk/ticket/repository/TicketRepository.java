@@ -7,6 +7,7 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,35 +15,12 @@ import org.springframework.data.repository.query.Param;
 import ru.basted.ithelpdesk.ticket.entity.Ticket;
 import ru.basted.ithelpdesk.ticket.entity.TicketStatus;
 
-public interface TicketRepository extends JpaRepository<Ticket, Long> {
+public interface TicketRepository
+        extends JpaRepository<Ticket, Long>, JpaSpecificationExecutor<Ticket> {
     @Override
     @EntityGraph(attributePaths = {"creator", "assignee", "category",
             "creator.department", "assignee.department"})
     Optional<Ticket> findById(Long id);
-
-    @EntityGraph(attributePaths = {"creator", "assignee", "category",
-            "creator.department", "assignee.department"})
-    List<Ticket> findAllByOrderByCreatedAtDesc();
-
-    @EntityGraph(attributePaths = {"creator", "assignee", "category",
-            "creator.department", "assignee.department"})
-    List<Ticket> findAllByStatusOrderByCreatedAtDesc(TicketStatus status);
-
-    @EntityGraph(attributePaths = {"creator", "assignee", "category",
-            "creator.department", "assignee.department"})
-    List<Ticket> findAllByCreatorIdOrderByCreatedAtDesc(Long creatorId);
-
-    @EntityGraph(attributePaths = {"creator", "assignee", "category",
-            "creator.department", "assignee.department"})
-    List<Ticket> findAllByCreatorIdAndStatusOrderByCreatedAtDesc(Long creatorId, TicketStatus status);
-
-    @EntityGraph(attributePaths = {"creator", "assignee", "category",
-            "creator.department", "assignee.department"})
-    List<Ticket> findAllByAssigneeIdOrStatusOrderByCreatedAtDesc(Long assigneeId, TicketStatus status);
-
-    @EntityGraph(attributePaths = {"creator", "assignee", "category",
-            "creator.department", "assignee.department"})
-    List<Ticket> findAllByAssigneeIdAndStatusOrderByCreatedAtDesc(Long assigneeId, TicketStatus status);
 
     long countByAssigneeIdAndStatusIn(Long assigneeId, Collection<TicketStatus> statuses);
 

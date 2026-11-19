@@ -3,11 +3,15 @@ package ru.basted.ithelpdesk.user.service;
 import java.util.List;
 import java.util.Locale;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import ru.basted.ithelpdesk.core.dto.PageResponse;
 import ru.basted.ithelpdesk.core.exception.BadRequestException;
 import ru.basted.ithelpdesk.core.exception.ConflictException;
 import ru.basted.ithelpdesk.core.exception.NotFoundException;
@@ -56,11 +60,11 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<UserResponse> getAllUsers() {
-        return repository.findAllByOrderByIdAsc()
-                .stream()
-                .map(this::toResponse)
-                .toList();
+    public PageResponse<UserResponse> getAllUsers(int page, int size) {
+        Page<User> users = repository.findAll(
+                PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"))
+        );
+        return PageResponse.of(users.map(this::toResponse));
     }
 
     @Override

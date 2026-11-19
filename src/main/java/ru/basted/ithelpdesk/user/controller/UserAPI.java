@@ -3,6 +3,7 @@ package ru.basted.ithelpdesk.user.controller;
 import java.util.List;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 import org.springframework.http.MediaType;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -26,6 +28,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import ru.basted.ithelpdesk.core.dto.PageResponse;
 import ru.basted.ithelpdesk.core.exception.ApiError;
 import ru.basted.ithelpdesk.user.dto.UserCreateRequest;
 import ru.basted.ithelpdesk.user.dto.UserResponse;
@@ -46,7 +49,8 @@ public interface UserAPI {
               "ticketLimit": 10,
               "timeLimitHours": 24
             }""";
-    String USER_LIST_JSON = "[" + USER_JSON + "]";
+    String USER_LIST_JSON = "{\"content\":[" + USER_JSON
+            + "],\"page\":0,\"size\":20,\"totalElements\":1,\"totalPages\":1}";
     String ERROR_404_GENERIC_JSON = "{\"message\":\"Ресурс не найден\"}";
     String ERROR_404_USER_JSON = "{\"message\":\"Не найден пользователь с ID 99\"}";
     String ERROR_400_JSON = "{\"message\":\"Некорректный формат электронной почты\"}";
@@ -57,9 +61,9 @@ public interface UserAPI {
             description = "Возвращает список всех зарегистрированных пользователей. Доступно только администраторам"
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Список пользователей",
+            @ApiResponse(responseCode = "200", description = "Страница пользователей",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            array = @ArraySchema(schema = @Schema(implementation = UserResponse.class)),
+                            schema = @Schema(implementation = PageResponse.class),
                             examples = @ExampleObject(value = USER_LIST_JSON))),
             @ApiResponse(responseCode = "404",
                     description = "Ресурс не найден или недостаточно прав",
@@ -69,7 +73,16 @@ public interface UserAPI {
     })
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
-    ResponseEntity<List<UserResponse>> getAllUsers();
+    ResponseEntity<PageResponse<UserResponse>> getAllUsers(
+            @Parameter(description = "Номер страницы, начиная с 0", example = "0")
+            @RequestParam(defaultValue = "0")
+            @Min(value = 0, message = "Номер страницы не может быть отрицательным") int page,
+
+            @Parameter(description = "Размер страницы, не более 100", example = "20")
+            @RequestParam(defaultValue = "20")
+            @Min(value = 1, message = "Размер страницы должен быть не менее 1")
+            @Max(value = 100, message = "Размер страницы не может превышать 100") int size
+    );
 
     @Operation(
             summary = "Получить информацию о пользователе по идентификатору",

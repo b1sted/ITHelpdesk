@@ -1,4 +1,5 @@
 import { client } from './client';
+import type { PageResponse } from '../types/page';
 import type {
   TicketRequestCreateRequest,
   TicketRequestDecisionRequest,
@@ -21,9 +22,11 @@ export async function getTicketRequests(ticketId: number): Promise<TicketRequest
 
 export async function getTicketRequestsByStatus(
   status?: TicketRequestStatus,
-): Promise<TicketRequestResponse[]> {
-  const response = await client.get<TicketRequestResponse[]>('/requests', {
-    params: status ? { status } : {},
+  page = 0,
+  size = 20,
+): Promise<PageResponse<TicketRequestResponse>> {
+  const response = await client.get<PageResponse<TicketRequestResponse>>('/requests', {
+    params: { ...(status ? { status } : {}), page, size },
   });
   return response.data;
 }

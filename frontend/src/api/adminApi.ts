@@ -1,4 +1,5 @@
 import { client } from './client';
+import type { PageResponse } from '../types/page';
 import type {
   DepartmentResponse,
   UserCreateRequest,
@@ -7,8 +8,10 @@ import type {
   UserUpdateRequest,
 } from '../types/user';
 
-export async function getUsers(): Promise<UserResponse[]> {
-  const response = await client.get<UserResponse[]>('/users');
+export async function getUsers(page = 0, size = 20): Promise<PageResponse<UserResponse>> {
+  const response = await client.get<PageResponse<UserResponse>>('/users', {
+    params: { page, size },
+  });
   return response.data;
 }
 
