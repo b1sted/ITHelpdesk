@@ -1,6 +1,6 @@
 package ru.basted.ithelpdesk.ticketrequest.entity;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -35,10 +35,10 @@ public class TicketRequest extends BaseEntity {
     private String decisionComment;
 
     @Column(name = "created_at", nullable = false)
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     @Column(name = "decided_at")
-    private LocalDateTime decidedAt;
+    private Instant decidedAt;
 
     @Version
     @Column(name = "version", nullable = false)
@@ -96,19 +96,19 @@ public class TicketRequest extends BaseEntity {
         this.decisionComment = decisionComment;
     }
 
-    public LocalDateTime getCreatedAt() {
+    public Instant getCreatedAt() {
         return createdAt;
     }
 
-    public void setCreatedAt(LocalDateTime createdAt) {
+    public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
     }
 
-    public LocalDateTime getDecidedAt() {
+    public Instant getDecidedAt() {
         return decidedAt;
     }
 
-    public void setDecidedAt(LocalDateTime decidedAt) {
+    public void setDecidedAt(Instant decidedAt) {
         this.decidedAt = decidedAt;
     }
 

@@ -37,10 +37,10 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional(readOnly = true)
-    public AuthResponse login(LoginRequest loginRequest) {
+    public AuthResponse login(LoginRequest loginRequest, String clientIp) {
         String email = loginRequest.email().trim().toLowerCase(Locale.ROOT);
-        String key = "login:" + email;
-        rateLimiter.check(key);
+        String clientAddress = clientIp == null || clientIp.isBlank() ? "unknown" : clientIp;
+        rateLimiter.checkLogin(email, clientAddress);
 
         User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new NotFoundException(INVALID_CREDENTIALS));
@@ -49,7 +49,7 @@ public class AuthServiceImpl implements AuthService {
             throw new NotFoundException(INVALID_CREDENTIALS);
         }
 
-        rateLimiter.reset(key);
+        rateLimiter.resetLogin(email, clientAddress);
         String token = jwtService.generateToken(user);
 
         return new AuthResponse(

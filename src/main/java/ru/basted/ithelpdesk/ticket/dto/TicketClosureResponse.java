@@ -1,6 +1,6 @@
 package ru.basted.ithelpdesk.ticket.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -16,7 +16,7 @@ public record TicketClosureResponse(
     String reason,
 
     @Schema(description = "Дата и время закрытия заявки", example = "2026-10-18T10:15:30")
-    LocalDateTime createdAt,
+    Instant createdAt,
 
     @Schema(description = "Специалист, закрывший заявку")
     UserSummary closedBy

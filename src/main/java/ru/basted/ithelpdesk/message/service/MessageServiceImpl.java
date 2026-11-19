@@ -1,6 +1,6 @@
 package ru.basted.ithelpdesk.message.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -56,7 +56,7 @@ public class MessageServiceImpl implements MessageService {
         checkAuthorCanPost(ticket, author);
 
         Message message = mapper.toEntity(createRequest);
-        message.setCreatedAt(LocalDateTime.now());
+        message.setCreatedAt(Instant.now());
         message.setTicket(ticket);
         message.setAuthor(author);
 

@@ -1,9 +1,9 @@
 package ru.basted.ithelpdesk.ticket.repository;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public interface PeriodTicketCounts {
-    LocalDateTime getBucket();
+    Instant getBucket();
 
     long getTotal();
 }

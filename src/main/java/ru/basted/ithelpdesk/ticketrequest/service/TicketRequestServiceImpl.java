@@ -1,6 +1,6 @@
 package ru.basted.ithelpdesk.ticketrequest.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -105,7 +105,7 @@ public class TicketRequestServiceImpl implements TicketRequestService {
 
         TicketRequest ticketRequest = mapper.toEntity(request);
         ticketRequest.setStatus(TicketRequestStatus.PENDING);
-        ticketRequest.setCreatedAt(LocalDateTime.now());
+        ticketRequest.setCreatedAt(Instant.now());
         ticketRequest.setTicket(ticket);
         ticketRequest.setRequester(requester);
         ticketRequest.setTargetAssignee(target);
@@ -174,7 +174,7 @@ public class TicketRequestServiceImpl implements TicketRequestService {
         request.setStatus(decision.status());
         request.setDecisionComment(decision.comment());
         request.setDecidedBy(manager);
-        request.setDecidedAt(LocalDateTime.now());
+        request.setDecidedAt(Instant.now());
 
         return toResponse(request);
     }
@@ -200,7 +200,7 @@ public class TicketRequestServiceImpl implements TicketRequestService {
         }
 
         request.setStatus(TicketRequestStatus.CANCELLED);
-        request.setDecidedAt(LocalDateTime.now());
+        request.setDecidedAt(Instant.now());
 
         return toResponse(request);
     }
@@ -235,7 +235,7 @@ public class TicketRequestServiceImpl implements TicketRequestService {
     }
 
     private void prolongDeadlineIfOverdue(Ticket ticket, User target, User manager) {
-        LocalDateTime now = LocalDateTime.now();
+        Instant now = Instant.now();
         long limitHours = TicketSlaPolicy.limitHours(target, overdueHours);
         if (!TicketSlaPolicy.isOverdueWithLimit(ticket, limitHours, now)) {
             return;

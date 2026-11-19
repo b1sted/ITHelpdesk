@@ -1,5 +1,7 @@
 package ru.basted.ithelpdesk.auth.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,7 +20,7 @@ public class AuthController implements AuthAPI {
     }
 
     @Override
-    public ResponseEntity<AuthResponse> login(LoginRequest loginRequest) {
-        return ResponseEntity.ok(service.login(loginRequest));
+    public ResponseEntity<AuthResponse> login(LoginRequest loginRequest, HttpServletRequest request) {
+        return ResponseEntity.ok(service.login(loginRequest, request.getRemoteAddr()));
     }
 }

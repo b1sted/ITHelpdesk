@@ -131,9 +131,9 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
    * `title`: `VARCHAR(200)` (Not Null)
    * `description`: `TEXT` (Not Null)
    * `status`: `VARCHAR(30)` (Not Null, Enum)
-   * `created_at`: `TIMESTAMP` (Not Null)
-   * `resolved_at`: `TIMESTAMP` (Nullable, set when the ticket becomes `RESOLVED`)
-   * `closed_at`: `TIMESTAMP` (Nullable, set when the ticket becomes `CLOSED`)
+   * `created_at`: `TIMESTAMPTZ` (Not Null)
+   * `resolved_at`: `TIMESTAMPTZ` (Nullable, set when the ticket becomes `RESOLVED`)
+   * `closed_at`: `TIMESTAMPTZ` (Nullable, set when the ticket becomes `CLOSED`)
    * `extension_hours`: `INTEGER` (Not Null, default 0, cumulative deadline extension)
    * `version`: `BIGINT` (Not Null, default 0, optimistic locking)
    * `creator_id`: `BIGINT` (Foreign Key -> `users.id`, Not Null)
@@ -144,7 +144,7 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
 5. **`messages`**
    * `id`: `BIGINT` (Primary Key, Identity)
    * `text`: `TEXT` (Not Null)
-   * `created_at`: `TIMESTAMP` (Not Null)
+   * `created_at`: `TIMESTAMPTZ` (Not Null)
    * `ticket_id`: `BIGINT` (Foreign Key -> `tickets.id`, Not Null)
    * `author_id`: `BIGINT` (Foreign Key -> `users.id`, Not Null)
 
@@ -154,8 +154,8 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
    * `status`: `VARCHAR(20)` (Not Null, Enum: `PENDING`, `APPROVED`, `REJECTED`)
    * `reason`: `TEXT` (Not Null, mandatory justification from the agent)
    * `decision_comment`: `VARCHAR(1000)` (Nullable, manager comment)
-   * `created_at`: `TIMESTAMP` (Not Null)
-   * `decided_at`: `TIMESTAMP` (Nullable)
+   * `created_at`: `TIMESTAMPTZ` (Not Null)
+   * `decided_at`: `TIMESTAMPTZ` (Nullable)
    * `ticket_id`: `BIGINT` (Foreign Key -> `tickets.id`, Not Null)
    * `requester_id`: `BIGINT` (Foreign Key -> `users.id`, Not Null)
    * `target_assignee_id`: `BIGINT` (Foreign Key -> `users.id`, Nullable, optional for `REASSIGN`)
@@ -166,14 +166,14 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
    * `id`: `BIGINT` (Primary Key, Identity)
    * `hours`: `INTEGER` (Not Null, positive; manual actions add 1–720 hours in total, while automatic prolongation after release may exceed the manual cap)
    * `reason`: `TEXT` (Not Null, mandatory justification)
-   * `created_at`: `TIMESTAMP` (Not Null)
+   * `created_at`: `TIMESTAMPTZ` (Not Null)
    * `ticket_id`: `BIGINT` (Foreign Key -> `tickets.id`, Not Null)
    * `created_by_id`: `BIGINT` (Foreign Key -> `users.id`, Not Null)
 
 8. **`ticket_closures`**
    * `id`: `BIGINT` (Primary Key, Identity)
    * `reason`: `TEXT` (Not Null, mandatory justification from the agent)
-   * `created_at`: `TIMESTAMP` (Not Null)
+   * `created_at`: `TIMESTAMPTZ` (Not Null)
    * `ticket_id`: `BIGINT` (Foreign Key -> `tickets.id`, Not Null)
    * `closed_by_id`: `BIGINT` (Foreign Key -> `users.id`, Not Null)
    * The record is immutable and is exposed in `TicketResponse.closure`; tickets closed by the author or the daemon do not have a closure row.
@@ -181,7 +181,7 @@ All tables must be normalized (3NF). Class names must be **singular**, and table
 9. **`ticket_reopenings`**
    * `id`: `BIGINT` (Primary Key, Identity)
    * `reason`: `TEXT` (Not Null, mandatory justification from the author)
-   * `created_at`: `TIMESTAMP` (Not Null)
+   * `created_at`: `TIMESTAMPTZ` (Not Null)
    * `ticket_id`: `BIGINT` (Foreign Key -> `tickets.id`, Not Null)
    * `reopened_by_id`: `BIGINT` (Foreign Key -> `users.id`, Not Null)
    * The record is immutable and is exposed in `TicketResponse.reopenings`; it is created for every `RESOLVED -> IN_PROGRESS` transition.
@@ -235,6 +235,7 @@ ru.basted.ithelpdesk.<feature>/
 * **Fetch Type:** Always explicitly declare `fetch = FetchType.LAZY` on `@ManyToOne` relationships.
 * **Foreign Key Naming:** Explicitly name foreign key constraints using `@ForeignKey(name = "fk_<table>_<column>")`.
 * **Transaction Management:** Annotate all state-changing service methods with `@Transactional`.
+* **Timestamps:** entity fields and DTO fields use `java.time.Instant`, columns are `TIMESTAMPTZ`, and services call `Instant.now()`; never introduce `LocalDateTime` for persisted instants.
 
 ### 6.4. Security & RBAC Conventions
 * Passwords must be encoded using `BCryptPasswordEncoder`.
@@ -245,7 +246,7 @@ ru.basted.ithelpdesk.<feature>/
 * **JWT:** Tokens are signed with HS256 using a secret of at least 32 bytes (from `app.jwt.secret`, overridable via `JWT_SECRET`). Tokens carry `sub` (email), `uid`, `role` and `tv` (token version) claims with a 24-hour expiry; every request re-validates that the user still exists and is enabled, compares the token version and derives granted authorities from the current database role (so role changes apply immediately), plus validates the token issuer.
 * **Password change:** `PUT /users/me/password` verifies the current password, stores a new BCrypt hash and increments `users.token_version`, so all previously issued tokens stop working and the user must sign in again.
 * **Email:** addresses are stored normalized (trim + lower-case) on create and update; a unique index on `lower(email)` enforces case-insensitive uniqueness and login remains case-insensitive.
-* **Login rate limit:** Failed login attempts per email are limited (`app.rate-limit.max-attempts`, default 5 per 5 minutes) and respond `429 Too Many Requests`; expired windows are removed every `app.rate-limit.cleanup-ms` (env `RATE_LIMIT_CLEANUP_MS`, default 1 minute), and the number of tracked keys is capped by `app.rate-limit.max-keys` (env `RATE_LIMIT_MAX_KEYS`, default 10000). The limiter is in-memory and therefore per instance; a multi-instance deployment needs a shared store (for example Redis).
+* **Login rate limit:** Failed login attempts are limited per **email + client address** pair (`app.rate-limit.max-attempts`, env `RATE_LIMIT_MAX_ATTEMPTS`, default 5 per 5 minutes), so guessing someone else's password blocks only the offending client and does not lock the owner out from another address. A second, broader counter limits attempts from one client address across all accounts (`app.rate-limit.max-attempts-per-ip`, env `RATE_LIMIT_MAX_ATTEMPTS_PER_IP`, default 20 per 5 minutes). Exceeding either limit responds `429 Too Many Requests`; expired windows are removed every `app.rate-limit.cleanup-ms` (env `RATE_LIMIT_CLEANUP_MS`, default 1 minute), and the number of tracked keys is capped by `app.rate-limit.max-keys` (env `RATE_LIMIT_MAX_KEYS`, default 10000). The client address comes from `server.forward-headers-strategy=framework`, so the `X-Forwarded-For` header set by nginx is honoured. The limiter is in-memory and therefore per instance; a multi-instance deployment would need a shared store.
 * **CORS:** The frontend origin(s) are configured via `app.cors.allowed-origins` (default `http://localhost:5173`).
 * **Manager authority:** `ROLE_MANAGER` (displayed as **Руководитель**) and `ROLE_ADMIN` can read agent statistics, list and decide ticket requests, list support agents, change an agent's `ticket_limit` and `time_limit_hours`, extend ticket deadlines and manage support settings. Managers cannot claim tickets, change ticket statuses, or post messages.
 * **Agent capacity:** `AgentCapacityPolicy` enforces the per-agent active-ticket limit on claim and on approved reassignment. Counted statuses are `IN_PROGRESS`, `WAITING_USER`, `ANSWERED`. Before counting, the service locks the agent row (`SELECT ... FOR UPDATE`), so two concurrent assignments to the same agent cannot both pass the limit check.
@@ -431,7 +432,7 @@ frontend/
 6. **Screen 6 (Statistics):** Accessible at `/statistics` to `ROLE_MANAGER` and `ROLE_ADMIN`. Shows per-agent ticket and time limits, total/active/resolved/closed/overdue counts, inline limit editing, created/resolved/closed dynamics by month or year with average resolution time, the auto-close settings form, and the release/reassignment request queue with a pending/all-history filter, pagination and decision controls.
 
 ### 8.3. Type Safety (DTO Mirroring)
-Every TypeScript type in `src/types/` must mirror its corresponding Java DTO Record. List endpoints return `PageResponse<T>`; the mirror lives in `src/types/page.ts`:
+Every TypeScript type in `src/types/` must mirror its corresponding Java DTO Record. Timestamp fields are `string` values: the backend serializes `java.time.Instant` as an ISO-8601 instant with the `Z` suffix (for example `2026-11-19T17:10:24Z`), and the UI formats it with `new Date(value)` in the browser's local time. List endpoints return `PageResponse<T>`; the mirror lives in `src/types/page.ts`:
 ```ts
 export interface PageResponse<T> {
   content: T[];
@@ -513,7 +514,7 @@ export interface TicketResponse {
 * **Secrets:** `SECRETS_STRICT=true` (enabled by the `prod` profile) forbids the development JWT secret and the development admin password. Set `JWT_SECRET` (at least 32 bytes) and `ADMIN_PASSWORD` in every non-development environment.
 * **Overdue threshold:** `TICKET_OVERDUE_HOURS` (default `24`, property `app.ticket.overdue-hours`) is the fallback when an assigned agent has no personal time limit; managers can set per-agent limits in the statistics screen.
 * **Auto-close scheduler:** `TICKET_AUTO_CLOSE_CHECK_MS` (default `3600000`, property `app.ticket.auto-close-check-ms`) controls how often `SYSTEM_DAEMON` checks for `RESOLVED` tickets to close.
-* **Time zone:** timestamps are stored as `TIMESTAMP` and the domain uses `LocalDateTime` intentionally; the production container sets `TZ=UTC`, so application and database wall-clock time are UTC. A switch to `TIMESTAMPTZ`/`Instant` would be a separate schema-wide migration.
+* **Time zone:** every timestamp column is `TIMESTAMPTZ` and the domain uses `java.time.Instant`, so events are stored as absolute instants. The production container sets `TZ=UTC`, Hibernate pins its JDBC time zone to UTC (`spring.jpa.properties.hibernate.jdbc.time_zone=UTC`) and every database session starts with `SET TIME ZONE 'UTC'` (`spring.datasource.hikari.connection-init-sql`), so native queries interpret bound parameters deterministically. Statistics buckets use `date_trunc(unit, column, 'UTC')`, and the API returns instants as ISO-8601 strings with the `Z` suffix, which the frontend renders in the browser's local time.
 * **Run test suite:** `./gradlew test` — unit tests plus PostgreSQL integration tests. The integration test (`BackendIntegrationTest`) uses Testcontainers and requires a running Docker daemon; it starts a temporary `postgres:16-alpine`, applies Flyway migrations, validates the Hibernate schema and exercises the security chain, pagination, reopen history, unique PENDING constraint, auto-close and capacity locking.
 * **Build backend archive:** `./gradlew build -x test`
 * **Run frontend dev server:** `cd frontend && npm run dev`

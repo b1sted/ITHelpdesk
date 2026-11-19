@@ -9,7 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -222,7 +223,7 @@ class BackendIntegrationTest {
         changeStatus(agentToken, ticketId, "RESOLVED", null);
         jdbcTemplate.update(
                 "UPDATE tickets SET resolved_at = ? WHERE id = ?",
-                LocalDateTime.now().minusHours(2),
+                OffsetDateTime.now(ZoneOffset.UTC).minusHours(2),
                 ticketId
         );
         SupportSettings settings = settingsRepository.findFirstByOrderByIdAsc().orElseThrow();
@@ -257,7 +258,7 @@ class BackendIntegrationTest {
         decide(managerToken, requestId);
         jdbcTemplate.update(
                 "UPDATE tickets SET created_at = ? WHERE id = ?",
-                LocalDateTime.now().minusHours(10),
+                OffsetDateTime.now(ZoneOffset.UTC).minusHours(10),
                 ticketId
         );
 

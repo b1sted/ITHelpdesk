@@ -1,6 +1,6 @@
 package ru.basted.ithelpdesk.message.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -15,7 +15,7 @@ public record MessageResponse(
     String text,
 
     @Schema(description = "Дата и время создания сообщения", example = "2026-10-18T10:15:30")
-    LocalDateTime createdAt,
+    Instant createdAt,
 
     @Schema(description = "Идентификатор заявки, к которой относится сообщение", example = "1")
     Long ticketId,
