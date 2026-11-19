@@ -4,5 +4,5 @@ import ru.basted.ithelpdesk.auth.dto.AuthResponse;
 import ru.basted.ithelpdesk.auth.dto.LoginRequest;
 
 public interface AuthService {
-    AuthResponse login(LoginRequest loginRequest);
+    AuthResponse login(LoginRequest loginRequest, String clientIp);
 }

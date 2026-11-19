@@ -1,5 +1,6 @@
 package ru.basted.ithelpdesk.auth.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 import org.springframework.http.MediaType;
@@ -58,6 +59,7 @@ public interface AuthAPI {
     })
     @PostMapping("/login")
     ResponseEntity<AuthResponse> login(
-            @Valid @RequestBody LoginRequest loginRequest
+            @Valid @RequestBody LoginRequest loginRequest,
+            HttpServletRequest request
     );
 }
