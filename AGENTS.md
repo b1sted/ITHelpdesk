@@ -513,6 +513,7 @@ export interface TicketResponse {
 * **Secrets:** `SECRETS_STRICT=true` (enabled by the `prod` profile) forbids the development JWT secret and the development admin password. Set `JWT_SECRET` (at least 32 bytes) and `ADMIN_PASSWORD` in every non-development environment.
 * **Overdue threshold:** `TICKET_OVERDUE_HOURS` (default `24`, property `app.ticket.overdue-hours`) is the fallback when an assigned agent has no personal time limit; managers can set per-agent limits in the statistics screen.
 * **Auto-close scheduler:** `TICKET_AUTO_CLOSE_CHECK_MS` (default `3600000`, property `app.ticket.auto-close-check-ms`) controls how often `SYSTEM_DAEMON` checks for `RESOLVED` tickets to close.
+* **Time zone:** timestamps are stored as `TIMESTAMP` and interpreted as UTC (`spring.jpa.properties.hibernate.jdbc.time_zone=UTC`); the production container sets `TZ=UTC`. The domain uses `LocalDateTime` intentionally, so a switch to `TIMESTAMPTZ`/`Instant` would be a separate schema-wide migration.
 * **Run test suite:** `./gradlew test` — unit tests plus PostgreSQL integration tests. The integration test (`BackendIntegrationTest`) uses Testcontainers and requires a running Docker daemon; it starts a temporary `postgres:16-alpine`, applies Flyway migrations, validates the Hibernate schema and exercises the security chain, pagination, reopen history, unique PENDING constraint, auto-close and capacity locking.
 * **Build backend archive:** `./gradlew build -x test`
 * **Run frontend dev server:** `cd frontend && npm run dev`
