@@ -1,5 +1,6 @@
 package ru.basted.ithelpdesk.ticket.service;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Set;
 
@@ -38,5 +39,19 @@ public final class TicketSlaPolicy {
     public static boolean isOverdueWithLimit(Ticket ticket, long limitHours, LocalDateTime now) {
         return OVERDUE_STATUSES.contains(ticket.getStatus())
                 && now.isAfter(dueAtWithLimit(ticket, limitHours));
+    }
+
+    /**
+     * Сколько часов нужно добавить в extension_hours, чтобы сделать
+     * due_at = now + limit-hours с учётом уже накопленного продления.
+     */
+    public static int automaticExtensionHours(Ticket ticket, LocalDateTime now) {
+        long elapsedHours = ceilHours(ticket.getCreatedAt(), now);
+        return (int) Math.max(1, elapsedHours - ticket.getExtensionHours());
+    }
+
+    public static long ceilHours(LocalDateTime from, LocalDateTime to) {
+        long seconds = Duration.between(from, to).getSeconds();
+        return seconds <= 0 ? 0 : (seconds + 3599) / 3600;
     }
 }

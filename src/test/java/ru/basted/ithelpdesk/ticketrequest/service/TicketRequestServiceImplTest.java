@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -26,7 +27,9 @@ import ru.basted.ithelpdesk.core.model.BaseEntity;
 import ru.basted.ithelpdesk.core.security.CurrentUser;
 import ru.basted.ithelpdesk.department.entity.Department;
 import ru.basted.ithelpdesk.ticket.entity.Ticket;
+import ru.basted.ithelpdesk.ticket.entity.TicketDeadlineExtension;
 import ru.basted.ithelpdesk.ticket.entity.TicketStatus;
+import ru.basted.ithelpdesk.ticket.repository.TicketDeadlineExtensionRepository;
 import ru.basted.ithelpdesk.ticket.repository.TicketRepository;
 import ru.basted.ithelpdesk.ticket.service.AgentCapacityPolicy;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestCreateRequest;
@@ -49,6 +52,8 @@ class TicketRequestServiceImplTest {
     @Mock
     private UserRepository userRepository;
     @Mock
+    private TicketDeadlineExtensionRepository deadlineExtensionRepository;
+    @Mock
     private TicketRequestMapper mapper;
     @Mock
     private CurrentUser currentUser;
@@ -60,7 +65,8 @@ class TicketRequestServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new TicketRequestServiceImpl(
-                repository, ticketRepository, userRepository, mapper, currentUser, capacityPolicy
+                repository, ticketRepository, userRepository, deadlineExtensionRepository,
+                mapper, currentUser, capacityPolicy, 24
         );
     }
 
@@ -155,6 +161,29 @@ class TicketRequestServiceImplTest {
                         )
                 )
         );
+    }
+
+    @Test
+    void approvedReassignProlongsOverdueTicket() {
+        User requester = user(2L, UserRole.AGENT);
+        User target = user(3L, UserRole.AGENT);
+        target.setTimeLimitHours(8);
+        User manager = user(5L, UserRole.MANAGER);
+        Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), requester);
+        ticket.setCreatedAt(LocalDateTime.now().minusHours(10));
+        TicketRequest request = request(TicketRequestType.REASSIGN, requester, target, ticket);
+
+        when(repository.findById(10L)).thenReturn(Optional.of(request));
+        when(currentUser.get()).thenReturn(manager);
+
+        service.decide(
+                10L,
+                new TicketRequestDecisionRequest(TicketRequestStatus.APPROVED, null, null)
+        );
+
+        assertTrue(ticket.getExtensionHours() >= 10);
+        verify(deadlineExtensionRepository).save(any(TicketDeadlineExtension.class));
+        assertEquals(3L, ticket.getAssignee().getId());
     }
 
     @Test

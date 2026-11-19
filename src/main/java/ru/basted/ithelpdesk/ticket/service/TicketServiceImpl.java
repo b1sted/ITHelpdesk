@@ -1,6 +1,5 @@
 package ru.basted.ithelpdesk.ticket.service;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -223,7 +222,7 @@ public class TicketServiceImpl implements TicketService {
             return;
         }
 
-        int hours = automaticExtensionHours(ticket, now);
+        int hours = TicketSlaPolicy.automaticExtensionHours(ticket, now);
         TicketDeadlineExtension extension = new TicketDeadlineExtension();
         extension.setHours(hours);
         extension.setReason(RELEASE_AUTO_EXTENSION_REASON);
@@ -233,16 +232,6 @@ public class TicketServiceImpl implements TicketService {
         extensionRepository.save(extension);
 
         ticket.setExtensionHours(ticket.getExtensionHours() + hours);
-    }
-
-    private static int automaticExtensionHours(Ticket ticket, LocalDateTime now) {
-        long elapsedHours = ceilHours(ticket.getCreatedAt(), now);
-        return (int) Math.max(1, elapsedHours - ticket.getExtensionHours());
-    }
-
-    private static long ceilHours(LocalDateTime from, LocalDateTime to) {
-        long seconds = Duration.between(from, to).getSeconds();
-        return seconds <= 0 ? 0 : (seconds + 3599) / 3600;
     }
 
     private Ticket pauseTicket(Ticket ticket, User user) {

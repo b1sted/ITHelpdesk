@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,9 +18,12 @@ import ru.basted.ithelpdesk.core.exception.ConflictException;
 import ru.basted.ithelpdesk.core.exception.NotFoundException;
 import ru.basted.ithelpdesk.core.security.CurrentUser;
 import ru.basted.ithelpdesk.ticket.entity.Ticket;
+import ru.basted.ithelpdesk.ticket.entity.TicketDeadlineExtension;
 import ru.basted.ithelpdesk.ticket.entity.TicketStatus;
+import ru.basted.ithelpdesk.ticket.repository.TicketDeadlineExtensionRepository;
 import ru.basted.ithelpdesk.ticket.repository.TicketRepository;
 import ru.basted.ithelpdesk.ticket.service.AgentCapacityPolicy;
+import ru.basted.ithelpdesk.ticket.service.TicketSlaPolicy;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestCreateRequest;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestDecisionRequest;
 import ru.basted.ithelpdesk.ticketrequest.dto.TicketRequestResponse;
@@ -35,27 +39,36 @@ import ru.basted.ithelpdesk.user.repository.UserRepository;
 
 @Service
 public class TicketRequestServiceImpl implements TicketRequestService {
+    private static final String REASSIGN_AUTO_EXTENSION_REASON =
+            "Автоматическое продление срока при переназначении";
+
     private final TicketRequestRepository repository;
     private final TicketRepository ticketRepository;
     private final UserRepository userRepository;
+    private final TicketDeadlineExtensionRepository deadlineExtensionRepository;
     private final TicketRequestMapper mapper;
     private final CurrentUser currentUser;
     private final AgentCapacityPolicy capacityPolicy;
+    private final long overdueHours;
 
     public TicketRequestServiceImpl(
             TicketRequestRepository repository,
             TicketRepository ticketRepository,
             UserRepository userRepository,
+            TicketDeadlineExtensionRepository deadlineExtensionRepository,
             TicketRequestMapper mapper,
             CurrentUser currentUser,
-            AgentCapacityPolicy capacityPolicy
+            AgentCapacityPolicy capacityPolicy,
+            @Value("${app.ticket.overdue-hours:24}") long overdueHours
     ) {
         this.repository = repository;
         this.ticketRepository = ticketRepository;
         this.userRepository = userRepository;
+        this.deadlineExtensionRepository = deadlineExtensionRepository;
         this.mapper = mapper;
         this.currentUser = currentUser;
         this.capacityPolicy = capacityPolicy;
+        this.overdueHours = overdueHours;
     }
 
     @Override
@@ -155,7 +168,7 @@ public class TicketRequestServiceImpl implements TicketRequestService {
         }
 
         if (decision.status() == TicketRequestStatus.APPROVED) {
-            applyApprovedRequest(request, decision);
+            applyApprovedRequest(request, decision, manager);
         }
 
         request.setStatus(decision.status());
@@ -192,7 +205,11 @@ public class TicketRequestServiceImpl implements TicketRequestService {
         return toResponse(request);
     }
 
-    private void applyApprovedRequest(TicketRequest request, TicketRequestDecisionRequest decision) {
+    private void applyApprovedRequest(
+            TicketRequest request,
+            TicketRequestDecisionRequest decision,
+            User manager
+    ) {
         Ticket ticket = request.getTicket();
 
         if (!AgentCapacityPolicy.ACTIVE_STATUSES.contains(ticket.getStatus())
@@ -210,10 +227,30 @@ public class TicketRequestServiceImpl implements TicketRequestService {
             User target = resolveTargetAssignee(request, decision);
             capacityPolicy.lockAgent(target.getId());
             capacityPolicy.checkCanAssign(target);
+            prolongDeadlineIfOverdue(ticket, target, manager);
             ticket.setAssignee(target);
             ticket.setStatus(TicketStatus.IN_PROGRESS);
             request.setTargetAssignee(target);
         }
+    }
+
+    private void prolongDeadlineIfOverdue(Ticket ticket, User target, User manager) {
+        LocalDateTime now = LocalDateTime.now();
+        long limitHours = TicketSlaPolicy.limitHours(target, overdueHours);
+        if (!TicketSlaPolicy.isOverdueWithLimit(ticket, limitHours, now)) {
+            return;
+        }
+
+        int hours = TicketSlaPolicy.automaticExtensionHours(ticket, now);
+        TicketDeadlineExtension extension = new TicketDeadlineExtension();
+        extension.setHours(hours);
+        extension.setReason(REASSIGN_AUTO_EXTENSION_REASON);
+        extension.setCreatedAt(now);
+        extension.setTicket(ticket);
+        extension.setCreatedBy(manager);
+        deadlineExtensionRepository.save(extension);
+
+        ticket.setExtensionHours(ticket.getExtensionHours() + hours);
     }
 
     private User resolveTargetAssignee(TicketRequest request, TicketRequestDecisionRequest decision) {
