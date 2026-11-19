@@ -292,7 +292,7 @@ All authenticated endpoints expect the JWT token in the `Authorization: Bearer <
 | HTTP Method | Endpoint | Description | Permitted Roles | Expected Status |
 |:---|:---|:---|:---|:---|
 | `POST` | `/tickets` | Register a new ticket (BP-1) | `EMPLOYEE` | `201 Created`, `400 Bad Request` |
-| `GET` | `/tickets` | List tickets (with filters by status/role), ordered by status (`NEW` → `IN_PROGRESS` → `WAITING_USER` → `ANSWERED` → `RESOLVED` → `CLOSED`) and then by id ascending. `EMPLOYEE` receives only own tickets; `AGENT` receives tickets assigned to them plus unassigned `NEW` tickets; `MANAGER`/`ADMIN` receive all | Authenticated | `200 OK` |
+| `GET` | `/tickets` | List a page of tickets (`page`, `size` ≤ 100, `scope` = `ALL`/`ACTIVE`/`ARCHIVE`, optional `status`), ordered by status (`NEW` → `IN_PROGRESS` → `WAITING_USER` → `ANSWERED` → `RESOLVED` → `CLOSED`) and then by id ascending. Returns `PageResponse<TicketResponse>`. `EMPLOYEE` receives only own tickets; `AGENT` receives tickets assigned to them plus unassigned `NEW` tickets; `MANAGER`/`ADMIN` receive all | Authenticated | `200 OK`, `400 Bad Request` |
 | `GET` | `/tickets/{id}` | Get full ticket details with messages. `EMPLOYEE` may read only own tickets; `AGENT`/`MANAGER`/`ADMIN` may read any ticket | Authenticated | `200 OK`, `404 Not Found` |
 | `PATCH`| `/tickets/{id}/assign` | Claim ticket into work (BP-2); an overdue ticket with an approved release is automatically prolonged (BP-15) | `AGENT` | `200 OK`, `409 Conflict` (status or personal limit) |
 | `PATCH`| `/tickets/{id}/status` | Transition status (BP-4–8). The assignee agent also closes an unfulfillable active ticket with a mandatory reason (BP-14); the author closes a `RESOLVED` ticket | `EMPLOYEE`, `AGENT` | `200 OK`, `400 Bad Request` (including a missing closure reason), `409 Conflict` |
@@ -327,7 +327,7 @@ An agent can always read the thread but may post only when the ticket is assigne
 ### 7.6. Users Management (Admin CRUD & Directory)
 | HTTP Method | Endpoint | Description | Permitted Roles | Expected Status |
 |:---|:---|:---|:---|:---|
-| `GET` | `/users` | List all users (directory) | `ADMIN` | `200 OK` |
+| `GET` | `/users` | List a page of users (`page`, `size` ≤ 100) as `PageResponse<UserResponse>` (directory) | `ADMIN` | `200 OK`, `400 Bad Request` |
 | `GET` | `/users/agents` | List support specialists (for reassignment) | `AGENT`, `MANAGER`, `ADMIN` | `200 OK` |
 | `GET` | `/users/{id}` | Get user profile by ID | `ADMIN`, Self | `200 OK`, `404 Not Found` |
 | `POST` | `/users` | Provision a new user account | `ADMIN` | `201 Created`, `409 Conflict` |
@@ -347,7 +347,7 @@ An agent can always read the thread but may post only when the ticket is assigne
 |:---|:---|:---|:---|:---|
 | `POST` | `/tickets/{id}/requests` | Create a `RELEASE` or `REASSIGN` request with mandatory reason (BP-9, BP-10) | `AGENT` (Assignee) | `201 Created`, `400 Bad Request`, `409 Conflict` |
 | `GET` | `/tickets/{id}/requests` | List the request history of one ticket | `AGENT`, `MANAGER`, `ADMIN` | `200 OK`, `404 Not Found` |
-| `GET` | `/requests` | List all requests, optionally filtered by `status` (`PENDING`, `APPROVED`, `REJECTED`); without a filter returns the full history | `MANAGER`, `ADMIN` | `200 OK` |
+| `GET` | `/requests` | List a page of requests (`page`, `size` ≤ 100, optional `status` = `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`); without a status filter returns the full history | `MANAGER`, `ADMIN` | `200 OK`, `400 Bad Request` |
 | `PATCH`| `/requests/{id}/decision` | Approve or reject a request, optionally with a comment (BP-11) | `MANAGER`, `ADMIN` | `200 OK`, `400 Bad Request`, `409 Conflict` |
 | `PATCH`| `/requests/{id}/cancel` | Cancel the authenticated agent's own `PENDING` request | `AGENT` (Requester) | `200 OK`, `404 Not Found`, `409 Conflict` |
 
@@ -380,6 +380,7 @@ frontend/
 │   ├── types/                    <-- TypeScript interfaces strictly mirroring Java DTOs
 │   │   ├── auth.ts
 │   │   ├── user.ts
+│   │   ├── page.ts               (PageResponse<T> mirroring the backend page wrapper)
 │   │   └── ticket.ts
 │   ├── components/
 │   │   ├── Navbar.tsx            (Top header with tickets, statistics, admin links, User info and Logout)
@@ -407,7 +408,7 @@ frontend/
 
 ### 8.2. UI Screens & Adaptive Action Panel Rules
 1. **Screen 1 (Login):** Email and password input, stores authenticated token & user profile (`role`, `fullName`) in client state.
-2. **Screen 2 (Ticket List):** Table with columns: Number, Title, Category, Assignee, Status (color-coded badge), Created Date. `EMPLOYEE` sees only own tickets with `[Активные]` / `[Архив]` filters; `AGENT` sees assigned tickets and the unassigned `NEW` queue with the full status filter set; `MANAGER` and `ADMIN` see all tickets with the full status filter set. Overdue rows are highlighted in red and carry a `[Просрочена]` badge for `AGENT`, `MANAGER` and `ADMIN` only. Rows are ordered by status (`NEW` → `IN_PROGRESS` → `WAITING_USER` → `ANSWERED` → `RESOLVED` → `CLOSED`) and then by number (id) ascending for every role. Displays `[+ Создать заявку]` button only for `ROLE_EMPLOYEE`.
+2. **Screen 2 (Ticket List):** Table with columns: Number, Title, Category, Assignee, Status (color-coded badge), Created Date. The list is server-side paginated (20 rows per page) with `[Назад]` / `[Вперёд]` controls. `EMPLOYEE` sees only own tickets with `[Активные]` / `[Архив]` filters (sent as `scope`); `AGENT` sees assigned tickets and the unassigned `NEW` queue with the full status filter set; `MANAGER` and `ADMIN` see all tickets with the full status filter set. Overdue rows are highlighted in red and carry a `[Просрочена]` badge for `AGENT`, `MANAGER` and `ADMIN` only. Rows are ordered by status (`NEW` → `IN_PROGRESS` → `WAITING_USER` → `ANSWERED` → `RESOLVED` → `CLOSED`) and then by number (id) ascending for every role. Displays `[+ Создать заявку]` button only for `ROLE_EMPLOYEE`.
 3. **Screen 3 (Create Ticket Form):** Category dropdown, Title input, Description textarea. Validates required fields before submitting to `POST /api/v1/tickets`.
 4. **Screen 4 (Ticket Details - Adaptive 4a / 4b / 4c / 4d View):**
    * Layout: the title, description and overdue warning form a compact header; the main column holds the role-specific action panel and the chronological `MessageThread`; ticket metadata and the deadline card sit in the right sidebar; completed release/reassignment requests, deadline extensions and reopen reasons are collapsed into the `История заявки` block. Pending requests that a manager or administrator must decide are highlighted separately above the columns.
@@ -421,11 +422,21 @@ frontend/
    * An assigned `AGENT` on an active ticket sees a request panel to `[Отказаться от заявки]` or `[Переназначить специалисту]`. The agent must provide a mandatory justification and, for reassignment, choose another agent. While a `PENDING` request exists the form is replaced with a waiting notice.
    * An assigned `AGENT`, a `MANAGER` or an `ADMIN` can open the deadline extension dialog, enter 1–720 hours and a mandatory reason; the ticket then shows the extended `dueAt` and the full extension history.
    * When a specialist closes an unfulfillable ticket, the mandatory reason and the specialist's name are shown in the ticket header and in the `История заявки` block (`closure` field of `TicketResponse`).
-5. **Screen 5 (Admin Console):** Accessible at `/admin` only to `ROLE_ADMIN`. Provides tabs for users, departments and categories, plus a shortcut back to the ticket list. Users can be created, edited (full name, email, department, role) and deleted; roles include `EMPLOYEE`, `AGENT`, `MANAGER` and `ADMIN`.
-6. **Screen 6 (Statistics):** Accessible at `/statistics` to `ROLE_MANAGER` and `ROLE_ADMIN`. Shows per-agent ticket and time limits, total/active/resolved/closed/overdue counts, inline limit editing, created/resolved/closed dynamics by month or year with average resolution time, the auto-close settings form, and the release/reassignment request queue with a pending/all-history filter and decision controls.
+5. **Screen 5 (Admin Console):** Accessible at `/admin` only to `ROLE_ADMIN`. Provides tabs for users, departments and categories, plus a shortcut back to the ticket list. The users tab is server-side paginated. Users can be created, edited (full name, email, department, role), blocked/unblocked and their roles include `EMPLOYEE`, `AGENT`, `MANAGER` and `ADMIN`.
+6. **Screen 6 (Statistics):** Accessible at `/statistics` to `ROLE_MANAGER` and `ROLE_ADMIN`. Shows per-agent ticket and time limits, total/active/resolved/closed/overdue counts, inline limit editing, created/resolved/closed dynamics by month or year with average resolution time, the auto-close settings form, and the release/reassignment request queue with a pending/all-history filter, pagination and decision controls.
 
 ### 8.3. Type Safety (DTO Mirroring)
-Every TypeScript type in `src/types/` must mirror its corresponding Java DTO Record. Example:
+Every TypeScript type in `src/types/` must mirror its corresponding Java DTO Record. List endpoints return `PageResponse<T>`; the mirror lives in `src/types/page.ts`:
+```ts
+export interface PageResponse<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+```
+Example:
 ```typescript
 export type TicketStatus = 'NEW' | 'IN_PROGRESS' | 'WAITING_USER' | 'ANSWERED' | 'RESOLVED' | 'CLOSED';
 
