@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class LoginRateLimiterTest {
     @Test
     void removesExpiredAttemptWindows() {
-        LoginRateLimiter limiter = new LoginRateLimiter(5, 300);
+        LoginRateLimiter limiter = new LoginRateLimiter(5, 300, 1000);
         limiter.check("login:user@company.ru");
 
         assertEquals(1, limiter.trackedKeys());
@@ -22,7 +22,7 @@ class LoginRateLimiterTest {
 
     @Test
     void keepsActiveAttemptWindows() {
-        LoginRateLimiter limiter = new LoginRateLimiter(5, 300);
+        LoginRateLimiter limiter = new LoginRateLimiter(5, 300, 1000);
         limiter.check("login:user@company.ru");
 
         limiter.cleanupExpired(Instant.now().getEpochSecond());
@@ -32,7 +32,7 @@ class LoginRateLimiterTest {
 
     @Test
     void blocksAttemptsAboveConfiguredLimit() {
-        LoginRateLimiter limiter = new LoginRateLimiter(2, 300);
+        LoginRateLimiter limiter = new LoginRateLimiter(2, 300, 1000);
 
         limiter.check("login:user@company.ru");
         limiter.check("login:user@company.ru");
@@ -44,8 +44,19 @@ class LoginRateLimiterTest {
     }
 
     @Test
+    void keepsTrackedKeysWithinConfiguredBound() {
+        LoginRateLimiter limiter = new LoginRateLimiter(5, 300, 2);
+
+        limiter.check("login:first@company.ru");
+        limiter.check("login:second@company.ru");
+        limiter.check("login:third@company.ru");
+
+        assertEquals(2, limiter.trackedKeys());
+    }
+
+    @Test
     void resetRemovesWindow() {
-        LoginRateLimiter limiter = new LoginRateLimiter(5, 300);
+        LoginRateLimiter limiter = new LoginRateLimiter(5, 300, 1000);
         limiter.check("login:user@company.ru");
 
         limiter.reset("login:user@company.ru");
