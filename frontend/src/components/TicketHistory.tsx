@@ -3,6 +3,7 @@ import { ChevronDown, History } from 'lucide-react';
 import type {
   TicketClosureResponse,
   TicketDeadlineExtensionResponse,
+  TicketReopeningResponse,
   TicketRequestResponse,
 } from '../types/ticket';
 import { formatDateTime } from '../utils/formatDate';
@@ -11,13 +12,20 @@ import { TicketRequestList } from './TicketRequestList';
 interface TicketHistoryProps {
   requests: TicketRequestResponse[];
   extensions: TicketDeadlineExtensionResponse[];
+  reopenings?: TicketReopeningResponse[];
   closure?: TicketClosureResponse | null;
 }
 
-export function TicketHistory({ requests, extensions, closure }: TicketHistoryProps) {
+export function TicketHistory({
+  requests,
+  extensions,
+  reopenings = [],
+  closure,
+}: TicketHistoryProps) {
   const [open, setOpen] = useState(false);
   const decidedRequests = requests.filter((request) => request.status !== 'PENDING');
-  const total = decidedRequests.length + extensions.length + (closure ? 1 : 0);
+  const total =
+    decidedRequests.length + extensions.length + reopenings.length + (closure ? 1 : 0);
 
   if (total === 0) {
     return null;
@@ -96,6 +104,33 @@ export function TicketHistory({ requests, extensions, closure }: TicketHistoryPr
                     <p className="mt-1 text-sm text-slate-600">{extension.reason}</p>
                     <p className="mt-1 text-xs text-slate-400">
                       {extension.createdBy.fullName}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {reopenings.length > 0 && (
+            <div>
+              <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Возвраты на доработку
+              </h3>
+              <ol className="space-y-3">
+                {reopenings.map((reopening) => (
+                  <li
+                    key={reopening.id}
+                    className="rounded-lg border border-slate-200 bg-white p-3"
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="text-sm font-medium text-slate-800">Возврат</span>
+                      <span className="text-xs text-slate-400">
+                        {formatDateTime(reopening.createdAt)}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-slate-600">{reopening.reason}</p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {reopening.reopenedBy.fullName}
                     </p>
                   </li>
                 ))}

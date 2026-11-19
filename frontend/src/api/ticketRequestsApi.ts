@@ -38,3 +38,8 @@ export async function decideTicketRequest(
   );
   return response.data;
 }
+
+export async function cancelTicketRequest(requestId: number): Promise<TicketRequestResponse> {
+  const response = await client.patch<TicketRequestResponse>(`/requests/${requestId}/cancel`);
+  return response.data;
+}
