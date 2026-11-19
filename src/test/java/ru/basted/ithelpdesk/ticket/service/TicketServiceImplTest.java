@@ -13,7 +13,8 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.time.Duration;
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -294,7 +295,7 @@ class TicketServiceImplTest {
     void assignedOldTicketIsMarkedOverdue() {
         User agent = user(2L, UserRole.AGENT);
         Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), agent);
-        ticket.setCreatedAt(LocalDateTime.now().minusHours(30));
+        ticket.setCreatedAt(Instant.now().minus(Duration.ofHours(30)));
         when(repository.claimIfCapacityAvailable(1L, 2L, 10)).thenReturn(1);
         when(repository.findById(1L)).thenReturn(Optional.of(ticket));
         when(currentUser.get()).thenReturn(agent);
@@ -308,7 +309,7 @@ class TicketServiceImplTest {
     void claimingOverdueReleasedTicketProlongsDeadline() {
         User agent = user(2L, UserRole.AGENT);
         Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), agent);
-        ticket.setCreatedAt(LocalDateTime.now().minusHours(30));
+        ticket.setCreatedAt(Instant.now().minus(Duration.ofHours(30)));
         when(repository.claimIfCapacityAvailable(1L, 2L, 10)).thenReturn(1);
         when(repository.findById(1L)).thenReturn(Optional.of(ticket));
         when(currentUser.get()).thenReturn(agent);
@@ -320,7 +321,7 @@ class TicketServiceImplTest {
 
         assertEquals(false, response.overdue());
         assertTrue(ticket.getExtensionHours() >= 30);
-        assertTrue(Duration.between(LocalDateTime.now(), response.dueAt()).toHours() >= 23);
+        assertTrue(Duration.between(Instant.now(), response.dueAt()).toHours() >= 23);
         ArgumentCaptor<TicketDeadlineExtension> captor =
                 ArgumentCaptor.forClass(TicketDeadlineExtension.class);
         verify(extensionRepository).save(captor.capture());
@@ -338,7 +339,7 @@ class TicketServiceImplTest {
         User agent = user(2L, UserRole.AGENT);
         agent.setTimeLimitHours(8);
         Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), agent);
-        ticket.setCreatedAt(LocalDateTime.now().minusHours(10));
+        ticket.setCreatedAt(Instant.now().minus(Duration.ofHours(10)));
         when(repository.claimIfCapacityAvailable(1L, 2L, 10)).thenReturn(1);
         when(repository.findById(1L)).thenReturn(Optional.of(ticket));
         when(currentUser.get()).thenReturn(agent);
@@ -357,7 +358,7 @@ class TicketServiceImplTest {
     void claimingOverdueTicketWithoutReleaseDoesNotProlongDeadline() {
         User agent = user(2L, UserRole.AGENT);
         Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), agent);
-        ticket.setCreatedAt(LocalDateTime.now().minusHours(30));
+        ticket.setCreatedAt(Instant.now().minus(Duration.ofHours(30)));
         when(repository.claimIfCapacityAvailable(1L, 2L, 10)).thenReturn(1);
         when(repository.findById(1L)).thenReturn(Optional.of(ticket));
         when(currentUser.get()).thenReturn(agent);
@@ -376,7 +377,7 @@ class TicketServiceImplTest {
     void claimingReleasedTicketThatIsNotOverdueDoesNotProlongDeadline() {
         User agent = user(2L, UserRole.AGENT);
         Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), agent);
-        ticket.setCreatedAt(LocalDateTime.now().minusHours(2));
+        ticket.setCreatedAt(Instant.now().minus(Duration.ofHours(2)));
         when(repository.claimIfCapacityAvailable(1L, 2L, 10)).thenReturn(1);
         when(repository.findById(1L)).thenReturn(Optional.of(ticket));
         when(currentUser.get()).thenReturn(agent);
@@ -394,7 +395,7 @@ class TicketServiceImplTest {
     void automaticProlongationAccountsForExistingExtensionHours() {
         User agent = user(2L, UserRole.AGENT);
         Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), agent);
-        ticket.setCreatedAt(LocalDateTime.now().minusHours(30));
+        ticket.setCreatedAt(Instant.now().minus(Duration.ofHours(30)));
         ticket.setExtensionHours(5);
         when(repository.claimIfCapacityAvailable(1L, 2L, 10)).thenReturn(1);
         when(repository.findById(1L)).thenReturn(Optional.of(ticket));
@@ -407,14 +408,14 @@ class TicketServiceImplTest {
 
         assertEquals(false, response.overdue());
         assertTrue(ticket.getExtensionHours() >= 30);
-        assertTrue(Duration.between(LocalDateTime.now(), response.dueAt()).toHours() >= 23);
+        assertTrue(Duration.between(Instant.now(), response.dueAt()).toHours() >= 23);
     }
 
     @Test
     void waitingForUserTicketIsNotOverdue() {
         User agent = user(2L, UserRole.AGENT);
         Ticket ticket = ticket(TicketStatus.WAITING_USER, user(1L, UserRole.EMPLOYEE), agent);
-        ticket.setCreatedAt(LocalDateTime.now().minusHours(30));
+        ticket.setCreatedAt(Instant.now().minus(Duration.ofHours(30)));
         when(repository.findById(1L)).thenReturn(Optional.of(ticket));
         when(currentUser.get()).thenReturn(agent);
         when(messageService.getMessagesForTicket(1L)).thenReturn(List.of());
@@ -491,7 +492,7 @@ class TicketServiceImplTest {
         ticket.setTitle("Не работает почта");
         ticket.setDescription("Описание проблемы");
         ticket.setStatus(status);
-        ticket.setCreatedAt(LocalDateTime.now());
+        ticket.setCreatedAt(Instant.now());
         ticket.setCreator(creator);
         ticket.setAssignee(assignee);
         ticket.setCategory(category());

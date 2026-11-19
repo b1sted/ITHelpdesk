@@ -1,6 +1,6 @@
 package ru.basted.ithelpdesk.ticket.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -24,7 +24,7 @@ public record TicketResponse(
     TicketStatus status,
 
     @Schema(description = "Дата и время создания заявки", example = "2026-10-18T10:15:30")
-    LocalDateTime createdAt,
+    Instant createdAt,
 
     @Schema(description = "Автор заявки")
     UserSummary creator,
@@ -39,13 +39,13 @@ public record TicketResponse(
     boolean overdue,
 
     @Schema(description = "Крайний срок решения заявки", example = "2026-10-19T10:15:30")
-    LocalDateTime dueAt,
+    Instant dueAt,
 
     @Schema(description = "Дата и время перевода заявки в статус RESOLVED", nullable = true)
-    LocalDateTime resolvedAt,
+    Instant resolvedAt,
 
     @Schema(description = "Дата и время окончательного закрытия заявки", nullable = true)
-    LocalDateTime closedAt,
+    Instant closedAt,
 
     @Schema(description = "Суммарное продление крайнего срока в часах", example = "0")
     Integer extensionHours,

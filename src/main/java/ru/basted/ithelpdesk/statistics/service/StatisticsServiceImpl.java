@@ -1,7 +1,9 @@
 package ru.basted.ithelpdesk.statistics.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -52,7 +54,7 @@ public class StatisticsServiceImpl implements StatisticsService {
                 .collect(Collectors.toMap(AgentTicketCounts::getAgentId, counts -> counts));
 
         Map<Long, Long> overdueByAgent = ticketRepository
-                .countOverdueTicketsByAssignee(LocalDateTime.now())
+                .countOverdueTicketsByAssignee(Instant.now())
                 .stream()
                 .collect(Collectors.toMap(AgentOverdueCounts::getAgentId, AgentOverdueCounts::getOverdue));
 
@@ -69,8 +71,8 @@ public class StatisticsServiceImpl implements StatisticsService {
     @Override
     @Transactional(readOnly = true)
     public PeriodStatisticsResponse getPeriodStatistics(StatisticsGranularity granularity) {
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime firstCreatedAt = ticketRepository.findFirstCreatedAt();
+        Instant now = Instant.now();
+        Instant firstCreatedAt = ticketRepository.findFirstCreatedAt();
 
         return granularity == StatisticsGranularity.YEAR
                 ? buildYearStatistics(firstCreatedAt, now)
@@ -78,13 +80,13 @@ public class StatisticsServiceImpl implements StatisticsService {
     }
 
     private PeriodStatisticsResponse buildMonthStatistics(
-            LocalDateTime firstCreatedAt,
-            LocalDateTime now
+            Instant firstCreatedAt,
+            Instant now
     ) {
-        YearMonth currentMonth = YearMonth.from(now);
+        YearMonth currentMonth = YearMonth.from(now.atZone(ZoneOffset.UTC));
         YearMonth firstMonth = firstCreatedAt == null
                 ? currentMonth
-                : YearMonth.from(firstCreatedAt);
+                : YearMonth.from(firstCreatedAt.atZone(ZoneOffset.UTC));
         YearMonth startMonth = firstMonth.isAfter(currentMonth) ? currentMonth : firstMonth;
         YearMonth endMonth = currentMonth;
         boolean multiYear = startMonth.getYear() != endMonth.getYear();
@@ -110,20 +112,20 @@ public class StatisticsServiceImpl implements StatisticsService {
             ));
         }
 
-        LocalDateTime from = startMonth.atDay(1).atStartOfDay();
-        LocalDateTime to = endMonth.plusMonths(1).atDay(1).atStartOfDay();
+        Instant from = startMonth.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant to = endMonth.plusMonths(1).atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
 
         return toPeriodResponse(StatisticsGranularity.MONTH, responses, from, to);
     }
 
     private PeriodStatisticsResponse buildYearStatistics(
-            LocalDateTime firstCreatedAt,
-            LocalDateTime now
+            Instant firstCreatedAt,
+            Instant now
     ) {
-        int currentYear = now.getYear();
+        int currentYear = now.atZone(ZoneOffset.UTC).getYear();
         int firstYear = firstCreatedAt == null
                 ? currentYear
-                : Math.min(firstCreatedAt.getYear(), currentYear);
+                : Math.min(firstCreatedAt.atZone(ZoneOffset.UTC).getYear(), currentYear);
         int endYear = Math.max(currentYear, firstYear + 4);
 
         Map<Integer, Long> created = toYearCounts(ticketRepository.countCreatedByPeriod("year"));
@@ -140,8 +142,8 @@ public class StatisticsServiceImpl implements StatisticsService {
             ));
         }
 
-        LocalDateTime from = LocalDateTime.of(firstYear, 1, 1, 0, 0);
-        LocalDateTime to = LocalDateTime.of(endYear + 1, 1, 1, 0, 0);
+        Instant from = LocalDate.of(firstYear, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant to = LocalDate.of(endYear + 1, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
 
         return toPeriodResponse(StatisticsGranularity.YEAR, responses, from, to);
     }
@@ -149,7 +151,7 @@ public class StatisticsServiceImpl implements StatisticsService {
     private Map<YearMonth, Long> toMonthCounts(List<PeriodTicketCounts> counts) {
         return counts.stream()
                 .collect(Collectors.toMap(
-                        count -> YearMonth.from(count.getBucket()),
+                        count -> YearMonth.from(count.getBucket().atZone(ZoneOffset.UTC)),
                         PeriodTicketCounts::getTotal,
                         Long::sum
                 ));
@@ -158,7 +160,7 @@ public class StatisticsServiceImpl implements StatisticsService {
     private Map<Integer, Long> toYearCounts(List<PeriodTicketCounts> counts) {
         return counts.stream()
                 .collect(Collectors.toMap(
-                        count -> count.getBucket().getYear(),
+                        count -> count.getBucket().atZone(ZoneOffset.UTC).getYear(),
                         PeriodTicketCounts::getTotal,
                         Long::sum
                 ));
@@ -167,8 +169,8 @@ public class StatisticsServiceImpl implements StatisticsService {
     private PeriodStatisticsResponse toPeriodResponse(
             StatisticsGranularity granularity,
             List<PeriodBucketResponse> buckets,
-            LocalDateTime from,
-            LocalDateTime to
+            Instant from,
+            Instant to
     ) {
         long totalCreated = buckets.stream().mapToLong(PeriodBucketResponse::created).sum();
         long totalResolved = buckets.stream().mapToLong(PeriodBucketResponse::resolved).sum();

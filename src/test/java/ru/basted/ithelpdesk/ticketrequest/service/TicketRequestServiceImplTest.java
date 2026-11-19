@@ -10,7 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -170,7 +171,7 @@ class TicketRequestServiceImplTest {
         target.setTimeLimitHours(8);
         User manager = user(5L, UserRole.MANAGER);
         Ticket ticket = ticket(TicketStatus.IN_PROGRESS, user(1L, UserRole.EMPLOYEE), requester);
-        ticket.setCreatedAt(LocalDateTime.now().minusHours(10));
+        ticket.setCreatedAt(Instant.now().minus(Duration.ofHours(10)));
         TicketRequest request = request(TicketRequestType.REASSIGN, requester, target, ticket);
 
         when(repository.findById(10L)).thenReturn(Optional.of(request));
@@ -298,7 +299,7 @@ class TicketRequestServiceImplTest {
         request.setType(type);
         request.setStatus(TicketRequestStatus.PENDING);
         request.setReason("Обоснование");
-        request.setCreatedAt(LocalDateTime.now());
+        request.setCreatedAt(Instant.now());
         request.setRequester(requester);
         request.setTargetAssignee(target);
         request.setTicket(ticket);
@@ -311,7 +312,7 @@ class TicketRequestServiceImplTest {
         ticket.setTitle("Заявка");
         ticket.setDescription("Описание");
         ticket.setStatus(status);
-        ticket.setCreatedAt(LocalDateTime.now());
+        ticket.setCreatedAt(Instant.now());
         ticket.setCreator(creator);
         ticket.setAssignee(assignee);
         ticket.setCategory(new Category());

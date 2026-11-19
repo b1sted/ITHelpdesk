@@ -1,6 +1,6 @@
 package ru.basted.ithelpdesk.ticket.repository;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -36,8 +36,8 @@ public interface TicketRepository
     int closeResolvedBefore(
             @Param("resolvedStatus") TicketStatus resolvedStatus,
             @Param("closedStatus") TicketStatus closedStatus,
-            @Param("cutoff") LocalDateTime cutoff,
-            @Param("now") LocalDateTime now
+            @Param("cutoff") Instant cutoff,
+            @Param("now") Instant now
     );
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -84,13 +84,13 @@ public interface TicketRepository
                   + ((u.time_limit_hours + t.extension_hours) * interval '1 hour')
             GROUP BY t.assignee_id
             """, nativeQuery = true)
-    List<AgentOverdueCounts> countOverdueTicketsByAssignee(@Param("now") LocalDateTime now);
+    List<AgentOverdueCounts> countOverdueTicketsByAssignee(@Param("now") Instant now);
 
     @Query("SELECT min(t.createdAt) FROM Ticket t")
-    LocalDateTime findFirstCreatedAt();
+    Instant findFirstCreatedAt();
 
     @Query(value = """
-            SELECT date_trunc(:unit, t.created_at) AS bucket, count(*) AS total
+            SELECT date_trunc(:unit, t.created_at, 'UTC') AS bucket, count(*) AS total
             FROM tickets t
             GROUP BY 1
             ORDER BY 1
@@ -98,7 +98,7 @@ public interface TicketRepository
     List<PeriodTicketCounts> countCreatedByPeriod(@Param("unit") String unit);
 
     @Query(value = """
-            SELECT date_trunc(:unit, t.resolved_at) AS bucket, count(*) AS total
+            SELECT date_trunc(:unit, t.resolved_at, 'UTC') AS bucket, count(*) AS total
             FROM tickets t
             WHERE t.resolved_at IS NOT NULL
             GROUP BY 1
@@ -107,7 +107,7 @@ public interface TicketRepository
     List<PeriodTicketCounts> countResolvedByPeriod(@Param("unit") String unit);
 
     @Query(value = """
-            SELECT date_trunc(:unit, t.closed_at) AS bucket, count(*) AS total
+            SELECT date_trunc(:unit, t.closed_at, 'UTC') AS bucket, count(*) AS total
             FROM tickets t
             WHERE t.closed_at IS NOT NULL
             GROUP BY 1
@@ -121,7 +121,7 @@ public interface TicketRepository
             WHERE t.resolved_at >= :from AND t.resolved_at < :to
             """, nativeQuery = true)
     Double averageResolutionHours(
-            @Param("from") LocalDateTime from,
-            @Param("to") LocalDateTime to
+            @Param("from") Instant from,
+            @Param("to") Instant to
     );
 }

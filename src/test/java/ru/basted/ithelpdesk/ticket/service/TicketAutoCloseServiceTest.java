@@ -5,7 +5,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,8 +38,8 @@ class TicketAutoCloseServiceTest {
         when(ticketRepository.closeResolvedBefore(
                 eq(TicketStatus.RESOLVED),
                 eq(TicketStatus.CLOSED),
-                any(LocalDateTime.class),
-                any(LocalDateTime.class)
+                any(Instant.class),
+                any(Instant.class)
         )).thenReturn(3);
 
         service.closeResolvedTickets();
@@ -46,8 +47,8 @@ class TicketAutoCloseServiceTest {
         verify(ticketRepository).closeResolvedBefore(
                 eq(TicketStatus.RESOLVED),
                 eq(TicketStatus.CLOSED),
-                any(LocalDateTime.class),
-                any(LocalDateTime.class)
+                any(Instant.class),
+                any(Instant.class)
         );
     }
 

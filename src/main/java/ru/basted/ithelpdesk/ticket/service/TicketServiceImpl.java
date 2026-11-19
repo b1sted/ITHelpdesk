@@ -1,6 +1,6 @@
 package ru.basted.ithelpdesk.ticket.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
@@ -100,7 +100,7 @@ public class TicketServiceImpl implements TicketService {
 
         Ticket ticket = mapper.toEntity(createRequest);
         ticket.setStatus(TicketStatus.NEW);
-        ticket.setCreatedAt(LocalDateTime.now());
+        ticket.setCreatedAt(Instant.now());
         ticket.setCreator(creator);
         ticket.setCategory(category);
 
@@ -204,7 +204,7 @@ public class TicketServiceImpl implements TicketService {
         TicketDeadlineExtension extension = new TicketDeadlineExtension();
         extension.setHours(extensionRequest.hours());
         extension.setReason(extensionRequest.reason());
-        extension.setCreatedAt(LocalDateTime.now());
+        extension.setCreatedAt(Instant.now());
         extension.setTicket(ticket);
         extension.setCreatedBy(user);
         extensionRepository.save(extension);
@@ -214,7 +214,7 @@ public class TicketServiceImpl implements TicketService {
     }
 
     private void prolongDeadlineAfterRelease(Ticket ticket, User agent) {
-        LocalDateTime now = LocalDateTime.now();
+        Instant now = Instant.now();
         long limitHours = TicketSlaPolicy.limitHours(agent, overdueHours);
         if (!TicketSlaPolicy.isOverdueWithLimit(ticket, limitHours, now)
                 || !ticketRequestRepository.existsByTicketIdAndTypeAndStatus(
@@ -251,7 +251,7 @@ public class TicketServiceImpl implements TicketService {
                 "Отметить заявку решённой может только назначенный исполнитель");
 
         ticket.setStatus(TicketStatus.RESOLVED);
-        ticket.setResolvedAt(LocalDateTime.now());
+        ticket.setResolvedAt(Instant.now());
         ticket.setClosedAt(null);
         return ticket;
     }
@@ -267,7 +267,7 @@ public class TicketServiceImpl implements TicketService {
                 "Закрыть заявку может только её автор");
 
         ticket.setStatus(TicketStatus.CLOSED);
-        ticket.setClosedAt(LocalDateTime.now());
+        ticket.setClosedAt(Instant.now());
         return ticket;
     }
 
@@ -280,7 +280,7 @@ public class TicketServiceImpl implements TicketService {
             throw new BadRequestException("Для закрытия заявки требуется причина");
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        Instant now = Instant.now();
         ticket.setStatus(TicketStatus.CLOSED);
         ticket.setClosedAt(now);
 
@@ -318,7 +318,7 @@ public class TicketServiceImpl implements TicketService {
         checkRule(StringUtils.hasText(reason),
                 "Для возврата заявки на доработку требуется причина");
 
-        LocalDateTime now = LocalDateTime.now();
+        Instant now = Instant.now();
         ticket.setStatus(TicketStatus.IN_PROGRESS);
         ticket.setResolvedAt(null);
         ticket.setClosedAt(null);
@@ -391,8 +391,8 @@ public class TicketServiceImpl implements TicketService {
                         .toList()
                 : List.of();
 
-        LocalDateTime dueAt = TicketSlaPolicy.dueAt(ticket, overdueHours);
-        boolean overdue = TicketSlaPolicy.isOverdue(ticket, overdueHours, LocalDateTime.now());
+        Instant dueAt = TicketSlaPolicy.dueAt(ticket, overdueHours);
+        boolean overdue = TicketSlaPolicy.isOverdue(ticket, overdueHours, Instant.now());
 
         return new TicketResponse(
                 ticket.getId(),

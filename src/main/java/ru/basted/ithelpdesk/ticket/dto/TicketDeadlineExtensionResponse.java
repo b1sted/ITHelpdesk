@@ -1,6 +1,6 @@
 package ru.basted.ithelpdesk.ticket.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -18,7 +18,7 @@ public record TicketDeadlineExtensionResponse(
     String reason,
 
     @Schema(description = "Дата и время продления", example = "2026-10-18T10:15:30")
-    LocalDateTime createdAt,
+    Instant createdAt,
 
     @Schema(description = "Пользователь, продливший срок")
     UserSummary createdBy

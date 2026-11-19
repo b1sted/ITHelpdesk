@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -55,7 +57,7 @@ class StatisticsServiceImplTest {
         when(ticketRepository.countTicketsByAssignee(
                 AgentCapacityPolicy.ACTIVE_STATUSES, TicketStatus.RESOLVED, TicketStatus.CLOSED
         )).thenReturn(List.of(agentCounts(2L, 4, 2, 1, 1)));
-        when(ticketRepository.countOverdueTicketsByAssignee(any(LocalDateTime.class)))
+        when(ticketRepository.countOverdueTicketsByAssignee(any(Instant.class)))
                 .thenReturn(List.of(overdueCounts(2L, 1)));
 
         var statistics = service.getAgentStatistics();
@@ -72,7 +74,7 @@ class StatisticsServiceImplTest {
 
     @Test
     void aggregatesMonthlyPeriodStatisticsFromFirstActivity() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         LocalDateTime created = LocalDateTime.of(now.getYear(), 1, 10, 10, 0);
         LocalDateTime resolved = created.plusHours(20);
         LocalDateTime closed = created.plusHours(24);
@@ -90,7 +92,7 @@ class StatisticsServiceImplTest {
 
     @Test
     void distributesMonthlyStatisticsAcrossCorrectMonths() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         LocalDateTime created = LocalDateTime.of(now.getYear(), 1, 10, 10, 0);
         LocalDateTime resolved = now.withDayOfMonth(10).withHour(15).withMinute(0).withSecond(0).withNano(0);
         LocalDateTime closed = resolved.plusHours(4);
@@ -106,7 +108,7 @@ class StatisticsServiceImplTest {
 
     @Test
     void spansSeveralYearsInMonthlyStatistics() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         YearMonth currentMonth = YearMonth.from(now);
         YearMonth firstMonth = currentMonth.minusMonths(13);
         LocalDateTime created = firstMonth.atDay(10).atTime(10, 0);
@@ -125,7 +127,7 @@ class StatisticsServiceImplTest {
 
     @Test
     void anchorsYearStatisticsToFirstActivityYear() {
-        int currentYear = LocalDateTime.now().getYear();
+        int currentYear = LocalDateTime.now(ZoneOffset.UTC).getYear();
         int firstYear = currentYear - 5;
         LocalDateTime created = LocalDateTime.of(firstYear, 6, 10, 10, 0);
         LocalDateTime resolved = created.plusHours(20);
@@ -142,7 +144,7 @@ class StatisticsServiceImplTest {
 
     @Test
     void padsNewYearStatisticsWithFourFutureYears() {
-        int currentYear = LocalDateTime.now().getYear();
+        int currentYear = LocalDateTime.now(ZoneOffset.UTC).getYear();
         LocalDateTime created = LocalDateTime.of(currentYear, 6, 10, 10, 0);
         LocalDateTime resolved = created.plusHours(20);
         LocalDateTime closed = created.plusHours(24);
@@ -179,7 +181,8 @@ class StatisticsServiceImplTest {
             double averageHours,
             String unit
     ) {
-        when(ticketRepository.findFirstCreatedAt()).thenReturn(created);
+        when(ticketRepository.findFirstCreatedAt())
+                .thenReturn(created.toInstant(ZoneOffset.UTC));
         when(ticketRepository.countCreatedByPeriod(unit))
                 .thenReturn(List.of(periodCounts(created, 1)));
         when(ticketRepository.countResolvedByPeriod(unit))
@@ -241,8 +244,8 @@ class StatisticsServiceImplTest {
     private PeriodTicketCounts periodCounts(LocalDateTime bucket, long total) {
         return new PeriodTicketCounts() {
             @Override
-            public LocalDateTime getBucket() {
-                return bucket;
+            public Instant getBucket() {
+                return bucket.toInstant(ZoneOffset.UTC);
             }
 
             @Override

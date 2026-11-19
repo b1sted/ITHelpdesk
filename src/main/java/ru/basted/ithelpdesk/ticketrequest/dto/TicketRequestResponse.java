@@ -1,6 +1,6 @@
 package ru.basted.ithelpdesk.ticketrequest.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -26,10 +26,10 @@ public record TicketRequestResponse(
     String decisionComment,
 
     @Schema(description = "Дата и время создания запроса", example = "2026-10-18T10:15:30")
-    LocalDateTime createdAt,
+    Instant createdAt,
 
     @Schema(description = "Дата и время решения по запросу", nullable = true)
-    LocalDateTime decidedAt,
+    Instant decidedAt,
 
     @Schema(description = "Идентификатор заявки", example = "1")
     Long ticketId,

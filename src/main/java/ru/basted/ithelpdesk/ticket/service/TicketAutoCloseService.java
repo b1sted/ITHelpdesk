@@ -1,6 +1,7 @@
 package ru.basted.ithelpdesk.ticket.service;
 
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -34,8 +35,8 @@ public class TicketAutoCloseService {
             return;
         }
 
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime cutoff = now.minusHours(autoCloseHours);
+        Instant now = Instant.now();
+        Instant cutoff = now.minus(Duration.ofHours(autoCloseHours));
         ticketRepository.closeResolvedBefore(
                 TicketStatus.RESOLVED, TicketStatus.CLOSED, cutoff, now
         );

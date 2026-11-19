@@ -6,7 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -125,7 +126,7 @@ class MessageServiceImplTest {
         ticket.setTitle("Заявка");
         ticket.setDescription("Описание");
         ticket.setStatus(status);
-        ticket.setCreatedAt(LocalDateTime.now());
+        ticket.setCreatedAt(Instant.now());
         ticket.setCreator(creator);
         ticket.setAssignee(assignee);
         return ticket;
