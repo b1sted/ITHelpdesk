@@ -30,9 +30,9 @@ The system automates the intake of employee issues, facilitates transparent tick
 
 ## 🛠 Tech Stack
 
-* **Backend:** Java 21, Spring Boot 4.1 (Spring Web, Spring Data JPA, Spring Security, Validation)
-* **Database:** PostgreSQL 16, Hibernate ORM
-* **API Documentation:** Springdoc OpenAPI 3 (Swagger UI)
+* **Backend:** Java 21, Spring Boot 4.1 (Spring Web, Spring Data JPA, Spring Security, Validation), MapStruct, Gradle 9
+* **Database:** PostgreSQL 16, Hibernate ORM, Flyway migrations
+* **API Documentation:** Springdoc OpenAPI 3.1 (Swagger UI)
 * **Frontend:** React 18, TypeScript, Vite, Tailwind CSS
 
 ## 🚀 Development
@@ -68,16 +68,18 @@ docker compose --env-file .env -f docker-compose.prod.yml up -d --build
 ```
 
 The unprivileged nginx container serves the built SPA on port `8080`
-(override with `PORT`) and proxies `/api`, Swagger UI and OpenAPI docs to the
-backend container. PostgreSQL is only reachable from the internal network and
-is never published to the host.
+(override with `PORT`) and proxies `/api` to the backend container. It also
+proxies the Swagger UI and OpenAPI paths, but the production image runs with
+`SPRING_PROFILES_ACTIVE=prod`, which disables Springdoc, so the API
+documentation is available only in local development. PostgreSQL is only
+reachable from the internal network and is never published to the host.
 
 The SPA shell (`index.html`) is served with `Cache-Control: no-store`, while
 hashed files under `/assets/` are cached immutably for 30 days. This guarantees
 that a rebuilt frontend (for example, after enabling the statistics screen) is
 picked up on the next navigation instead of an outdated cached bundle.
 
-Required env vars (see `.env.example`):
+Environment variables (see `.env.example`):
 
 | Variable | Description |
 |:---|:---|
@@ -86,6 +88,9 @@ Required env vars (see `.env.example`):
 | `ADMIN_PASSWORD` | Initial admin password, **required** |
 | `CORS_ALLOWED_ORIGINS` | Allowed frontend origins for the API (default `http://localhost:8080`) |
 | `ADMIN_EMAIL` / `ADMIN_FULL_NAME` | Initial admin identity (sensible defaults) |
+| `RATE_LIMIT_MAX_ATTEMPTS` / `RATE_LIMIT_MAX_ATTEMPTS_PER_IP` | Failed login attempts per email + client and per client address in 5 minutes (defaults `5` / `20`) |
+| `TICKET_OVERDUE_HOURS` | Fallback SLA for unassigned tickets (default `24`) |
+| `TICKET_AUTO_CLOSE_CHECK_MS` | How often resolved tickets are auto-closed (default `3600000`) |
 | `PORT` | Public nginx port (default `8080`) |
 
 Both images are built without secrets, run as non-root users and expose
@@ -94,20 +99,28 @@ container health checks that Compose uses to order startup.
 ## ✅ Quality Checks
 
 ```bash
-./gradlew test                 # backend unit tests
+./gradlew test                 # unit + PostgreSQL integration tests (Docker required)
+./gradlew build -x test        # build the backend archive
 cd frontend && npm run lint    # frontend linting
 cd frontend && npm run build   # type-check + production bundle
 ```
 
 ## 📚 API
 
-* Swagger UI: `http://localhost:8080/swagger-ui.html`
-* OpenAPI JSON: `http://localhost:8080/v3/api-docs`
+* Base path: `/api/v1`
+* Health probe: `GET /api/v1/health` (public)
+* Swagger UI (development): `http://localhost:8080/swagger-ui.html`
+* OpenAPI JSON (development): `http://localhost:8080/v3/api-docs`
+
+The production profile disables Springdoc, so the two documentation URLs
+above are not available in the production stack.
 
 ## 🔐 Security Notes
 
 * JWT (HS256, 24 h) with user re-validation on every request.
-* Login rate limiting (5 attempts / 5 min → `429`).
+* Login rate limiting: 5 failed attempts per email + client address and 20 per
+  client address in 5 minutes → `429`. The limiter is in-memory, so the limits
+  apply per application instance.
 * Protected resources are masked as `404` for unauthenticated / unauthorized requests.
 * Production containers run as non-root; PostgreSQL stays on an internal Docker network.
 
